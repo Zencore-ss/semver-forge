@@ -78,12 +78,10 @@ and registers an unambiguous valid assignment as a shell synchronization target.
 .B --version VERSION
 uses the supplied version for this synchronization instead of reading the canonical version.
 .TP
-.B release [--yes] [--override VERSION] [--prerelease LABEL] [--dry-run] [--notes-only] [--build]
-Create a local release. SVF plans the next version from Git history since the configured boundary, verifies the working tree is clean and on a branch, refuses to move an existing tag, and then runs configured
-.I release.test_commands
-before any writes. It synchronizes the canonical version and metadata targets, updates the changelog file named by
+.B release [--yes] [--override VERSION] [--prerelease LABEL] [--dry-run] [--notes-only]
+Create a local release. SVF plans the next version from Git history since the configured boundary, verifies the working tree is clean and on a branch, refuses to move an existing tag, synchronizes the canonical version and metadata targets, updates the changelog file named by
 .I release.notes_file ,
-creates the release commit, tags it (annotated by default), and verifies the tag points at the release commit. Remote publishing is never performed.
+creates the release commit, tags it (annotated by default), and verifies the tag points at the release commit. Tests, package metadata generation, and builds are the responsibility of the packaging and orchestration tools; SVF never builds or publishes.
 .IP
 .B --yes
 authorizes the release without prompting.
@@ -95,12 +93,6 @@ creates a prerelease with the supplied label.
 and
 .B --notes-only
 plan and report without writing anything.
-.B --build
-runs configured
-.I release.build_commands
-after tests and collects
-.I release.artifact_paths
-into the release report.
 .TP
 .B check [--verbose] [--debug]
 Print the project name, canonical version, and synchronized file paths. The command is read-only. Verbose mode includes canonical-source validation, target values and statuses, discovered metadata, and configuration diagnostics.
