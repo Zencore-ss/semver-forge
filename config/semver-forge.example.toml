@@ -46,9 +46,3 @@ annotated_tag = true
 notes_file = "CHANGELOG.md"
 require_confirmation = true
 release_when_no_changes = false
-# Commands run before the release is created; a non-zero exit aborts the release.
-test_commands = []
-# Commands run only when the release command is invoked with --build.
-build_commands = []
-# Glob patterns (relative to the project root) collected into the release report.
-artifact_paths = []
