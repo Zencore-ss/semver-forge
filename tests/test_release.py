@@ -79,9 +79,6 @@ class ReleaseTests(unittest.TestCase):
                 "notes_file": "CHANGELOG.md",
                 "require_confirmation": False,
                 "release_when_no_changes": False,
-                "test_commands": [],
-                "build_commands": [],
-                "artifact_paths": [],
             },
         }
 
