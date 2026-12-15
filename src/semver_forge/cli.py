@@ -143,13 +143,13 @@ def parser():
     )
     release_cmd = sub.add_parser(
         "release",
-        help="create a local release: tests, version sync, changelog, release commit, and tag",
+        help="create a local release: version sync, changelog, release commit, and tag",
         description=(
-            "Plan the next version from Git history, run configured test commands, "
-            "synchronize version files and metadata, update the changelog, create the "
-            "release commit, and tag it. Remote publishing is never performed."
+            "Plan the next version from Git history, synchronize version files and "
+            "metadata, update the changelog, create the release commit, and tag it. "
+            "Building and publishing are not performed; orchestrate them separately."
         ),
-        epilog="Examples: svf release --dry-run; svf release --yes; svf release --build --yes",
+        epilog="Examples: svf release --dry-run; svf release --yes; svf release --override 2.0.0",
     )
     release_cmd.add_argument(
         "--yes",
@@ -175,11 +175,6 @@ def parser():
         "--notes-only",
         action="store_true",
         help="generate release notes without writing anything",
-    )
-    release_cmd.add_argument(
-        "--build",
-        action="store_true",
-        help="run configured build commands after tests",
     )
 
     config_cmd = sub.add_parser(
@@ -502,24 +497,6 @@ def _format_config_list():
                     "boolean",
                     "false",
                     "Allow a release when history has no release-relevant commits.",
-                ),
-                (
-                    "test_commands",
-                    "array of strings",
-                    "[]",
-                    "Commands run before the release is created; a failure aborts it.",
-                ),
-                (
-                    "build_commands",
-                    "array of strings",
-                    "[]",
-                    "Commands run during release when --build is passed.",
-                ),
-                (
-                    "artifact_paths",
-                    "array of strings",
-                    "[]",
-                    "Glob patterns collected into the release report after tagging.",
                 ),
             ],
         ),
@@ -1160,7 +1137,6 @@ def main(argv=None):
                 dry_run=args.dry_run,
                 notes_only=args.notes_only,
                 yes=args.yes,
-                run_build=args.build,
             )
             record("INFO", "release", "completed")
             output(result, args.json)
