@@ -15,4 +15,6 @@
 13. Publish artifacts and release notes using the authorized process.
 14. Verify published files, metadata, checksums, and release page.
 
+The `svf release` command automates local steps 5 through 12: it plans the version from Git history, runs configured test commands, synchronizes version files, updates the changelog, creates the release commit, tags it, and verifies the tag points at the release commit. It never publishes; steps 13 and 14 always remain manual.
+
 Never publish from an unverified working tree. Do not claim a release is complete until published artifacts have been checked.
