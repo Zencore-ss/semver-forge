@@ -33,9 +33,6 @@ DEFAULTS = {
         "notes_file": "CHANGELOG.md",
         "require_confirmation": True,
         "release_when_no_changes": False,
-        "test_commands": [],
-        "build_commands": [],
-        "artifact_paths": [],
     },
 }
 
