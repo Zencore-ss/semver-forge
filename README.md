@@ -5,7 +5,7 @@ Automatic project version tracking. SemVer Forge provides six project commands:
 - `init`: initialize version tracking.
 - `next`: inspect Git history, choose the correct SemVer increment, and update configured version files.
 - `sync`: synchronize configured metadata to the current canonical version.
-- `release`: create a local release with tests, version synchronization, changelog notes, a release commit, and a tag.
+- `release`: mark a release point in history: version synchronization, changelog notes, a release commit, and a verified tag.
 - `config`: inspect and manage system, user, and project configuration.
 - `check`: inspect project version synchronization and configuration without writing.
 
@@ -86,7 +86,7 @@ svf release --dry-run
 svf release
 ```
 
-The release command plans the next version from Git history, runs configured `[release].test_commands`, synchronizes version files and metadata, updates the changelog, creates the release commit, tags it, and verifies the tag points at the release commit. It never publishes remotely. Preview without writing using `--dry-run`, generate notes only with `--notes-only`, run configured builds with `--build`, and authorize non-interactively with `--yes`.
+The release command plans the next version from Git history, synchronizes version files and metadata, updates the changelog, creates the release commit, tags it, and verifies the tag points at the release commit. It never runs test or build commands and never publishes; run tests and package builds with your build tooling, and keep publishing outside SemVer Forge. Preview without writing using `--dry-run`, generate notes only with `--notes-only`, pin an exact version with `--override VERSION`, and authorize non-interactively with `--yes`.
 
 ## Configuration
 
