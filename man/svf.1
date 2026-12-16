@@ -78,6 +78,22 @@ and registers an unambiguous valid assignment as a shell synchronization target.
 .B --version VERSION
 uses the supplied version for this synchronization instead of reading the canonical version.
 .TP
+.B release [--yes] [--override VERSION] [--prerelease LABEL] [--dry-run] [--notes-only]
+Create a local release. SVF plans the next version from Git history since the configured boundary, verifies the working tree is clean and on a branch, refuses to move an existing tag, synchronizes the canonical version and metadata targets, updates the changelog file named by
+.I release.notes_file ,
+creates the release commit, tags it (annotated by default), and verifies the tag points at the release commit. Tests, package metadata generation, and builds are the responsibility of the packaging and orchestration tools; SVF never builds or publishes.
+.IP
+.B --yes
+authorizes the release without prompting.
+.B --override VERSION
+uses an exact version that must be greater than the current one.
+.B --prerelease LABEL
+creates a prerelease with the supplied label.
+.B --dry-run
+and
+.B --notes-only
+plan and report without writing anything.
+.TP
 .B check [--verbose] [--debug]
 Print the project name, canonical version, and synchronized file paths. The command is read-only. Verbose mode includes canonical-source validation, target values and statuses, discovered metadata, and configuration diagnostics.
 .TP

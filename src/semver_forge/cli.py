@@ -25,7 +25,7 @@ from .discovery import discover
 from .errors import ConfigError, ForgeError
 from .metadata_discovery import discover_sync_targets
 from .operation_log import record
-from .release import plan, resolve_changelog_path
+from .release import plan, release, resolve_changelog_path
 from .semver import Version
 from .synchronization import sync
 from .version_sources import read_version
@@ -141,6 +141,42 @@ def parser():
         metavar="VERSION",
         help="use this target version instead of the canonical version",
     )
+    release_cmd = sub.add_parser(
+        "release",
+        help="create a local release: version sync, changelog, release commit, and tag",
+        description=(
+            "Plan the next version from Git history, synchronize version files and "
+            "metadata, update the changelog, create the release commit, and tag it. "
+            "Building and publishing are not performed; orchestrate them separately."
+        ),
+        epilog="Examples: svf release --dry-run; svf release --yes; svf release --override 2.0.0",
+    )
+    release_cmd.add_argument(
+        "--yes",
+        action="store_true",
+        help="authorize the release without prompting",
+    )
+    release_cmd.add_argument(
+        "--override",
+        metavar="VERSION",
+        help="use this exact version instead of the planned one",
+    )
+    release_cmd.add_argument(
+        "--prerelease",
+        metavar="LABEL",
+        help="create a prerelease with this label",
+    )
+    release_cmd.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="plan and report without writing anything",
+    )
+    release_cmd.add_argument(
+        "--notes-only",
+        action="store_true",
+        help="generate release notes without writing anything",
+    )
+
     config_cmd = sub.add_parser(
         "config",
         help="view and manage system, user, and project configuration",
@@ -237,7 +273,7 @@ def _format_output(data, indent=0):
             return "{}"
         lines = []
         for key, value in data.items():
-            if isinstance(value, (dict, list)) and value:
+            if isinstance(value, dict | list) and value:
                 lines.append(f"{prefix}{key}:")
                 lines.append(_format_output(value, indent + 2))
             else:
@@ -248,7 +284,7 @@ def _format_output(data, indent=0):
             return "[]"
         lines = []
         for item in data:
-            if isinstance(item, (dict, list)) and item:
+            if isinstance(item, dict | list) and item:
                 lines.append(f"{prefix}-")
                 lines.append(_format_output(item, indent + 2))
             else:
@@ -340,7 +376,8 @@ def _format_config_list():
                     "require_clean",
                     "boolean",
                     "true",
-                    "Legacy release safety setting; next and sync do not enforce it.",
+                    "Require a clean working tree before a release; "
+                    "next and sync do not enforce it.",
                 ),
                 (
                     "baseline",
@@ -435,31 +472,31 @@ def _format_config_list():
                     "commit_version",
                     "boolean",
                     "true",
-                    "Legacy release setting; no effect while release execution is disabled.",
+                    "Create a release commit containing the synchronized files and changelog.",
                 ),
                 (
                     "annotated_tag",
                     "boolean",
                     "true",
-                    "Legacy release setting; no effect while release execution is disabled.",
+                    "Create an annotated release tag instead of a lightweight one.",
                 ),
                 (
                     "notes_file",
                     "string",
                     '"CHANGELOG.md"',
-                    "Legacy release setting; no effect while release execution is disabled.",
+                    "Changelog file that receives generated release notes.",
                 ),
                 (
                     "require_confirmation",
                     "boolean",
                     "true",
-                    "Legacy release setting; no effect while release execution is disabled.",
+                    "Require interactive authorization before creating a release.",
                 ),
                 (
                     "release_when_no_changes",
                     "boolean",
                     "false",
-                    "Legacy release setting; no effect while release execution is disabled.",
+                    "Allow a release when history has no release-relevant commits.",
                 ),
             ],
         ),
@@ -1091,6 +1128,18 @@ def main(argv=None):
                 )
             else:
                 output(result, args.json)
+        elif args.cmd == "release":
+            result = release(
+                root,
+                cfg,
+                override=args.override,
+                prerelease=args.prerelease,
+                dry_run=args.dry_run,
+                notes_only=args.notes_only,
+                yes=args.yes,
+            )
+            record("INFO", "release", "completed")
+            output(result, args.json)
         else:
             raise ConfigError(f"command not implemented: {args.cmd}")
         return 0
