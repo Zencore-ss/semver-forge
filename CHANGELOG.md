@@ -1,5 +1,94 @@
 # Changelog
 
+## [1.8.0]
+
+### Features
+
+- declare release test, build, and artifact settings (f482e3df)
+- add release subcommand and restore release configuration docs (802c7dbd)
+- reactivate release execution for local releases (c868485b)
+
+### Fixes
+
+- stage runtime ruamel.yaml into the manifest vendor source (a065cd8a)
+- ship vendored ruamel.yaml in the Termux package (0d71effd)
+
+### Documentation
+
+- reassign release steps to the forge pipeline owners (65f2a6b2)
+- scope the release command to the version transaction (d47c3bcd)
+- scope the release subcommand to the version transaction (0d3fd512)
+- remove release test, build, and artifact settings (2cf00367)
+- describe what the release command automates (e3b74bf5)
+- document the release command and its options (3aa62e7f)
+- document the release subcommand (802b6990)
+- document release test, build, and artifact settings (97024fec)
+
+### Maintenance
+
+- drop test and build settings from release fixtures (bba0c8ca)
+- remove release test, build, and artifact settings (8c5018e6)
+- drop release test and build orchestration from the subcommand (0450c775)
+- scope release execution to the version transaction (44ed7b71)
+- include release in CLI help expectations (439f77a6)
+- cover reactivated release execution paths (54ceb746)
+- initialize SemVer Forge project configuration (3b294cf4)
+- ignore Termux build staging directories (81d27fe2)
+
+
+## [1.7.0]
+
+### Features
+
+- add semver-forge's own root master config (c47577a2)
+- give .forge.toml master config precedence for project metadata (bcaad2da)
+- add .forge.toml master config loader shared by all forges (ee4e0096)
+- validate embedded text version targets (3e1c2954)
+- validate embedded text version targets (cc3204bd)
+- support embedded text version targets (04a5bab5)
+
+### Fixes
+
+- import __version__ from semver_forge instead of nonexistent package_name (67b0d35c)
+- corrected a missing author name (4f6c3f12)
+- accumulate multiple text patterns per file (18029faa)
+- format text-pattern validation (1e69d271)
+- wrap semantic version regex (5b7a0784)
+- use real newlines in pattern cases (d4973268)
+- satisfy lint for embedded version targets (073ac9c1)
+- satisfy lint for embedded version targets (1685c3aa)
+- satisfy lint for embedded version targets (4d8bb7ae)
+- satisfy lint for embedded version targets (fc13c91d)
+- satisfy lint for embedded version targets (12b1fd8a)
+- allow multiple embedded patterns per file (75d01782)
+- correct semantic version pattern regex (9dadc4c2)
+- match complete semantic versions in text patterns (b1a14fb7)
+- distinguish embedded text patterns (f288ee1f)
+- validate embedded source patterns (ce649c4a)
+- correct embedded pattern matcher (eb25ae30)
+- wire embedded text pattern adapter (736069aa)
+- fixed packaged outpy behaviour (f6c11568)
+
+### Documentation
+
+- document the .forge.toml master config shared by all forges (48a63d74)
+- Update README with installation details and remove workflow note (fa0c4c6f)
+- document embedded version targets (f11f0d73)
+- record embedded version synchronization feature (ce0a2d5e)
+- expose embedded text target behavior in help (311d69e7)
+- show embedded text target syntax (49e73c45)
+- document embedded text synchronization (e844261c)
+- document embedded text synchronization (8e6d4867)
+- document embedded text version targets (e002c749)
+- include text-pattern source type (2711279b)
+
+### Maintenance
+
+- apply ruff format and UP038 fix required by CI lint job (779fbe96)
+- cover master config loading and discovery precedence (dedf205f)
+- cover embedded text version targets (2fa2e189)
+
+
 ## [1.6.0]
 
 ### Features

@@ -5,12 +5,12 @@ name = "semver-forge"
 description = "Automatic semantic version tracking and metadata synchronization."
 
 [version]
-initial = "1.7.1"
+initial = "1.0.0"
 source = { type = "toml", file = "pyproject.toml", key = "project.version" }
 
 [git]
 tag_prefix = "v"
-baseline = "e58d733ac86356f749c1b9ac873e785d4b316cb2"
+baseline = "c732858826c0b964bfd43e97c484ff4758ecf09f"
 require_clean = true
 unknown_commit = "ignore"
 merge_commits = "ignore"
@@ -27,5 +27,7 @@ perf = "patch"
 revert = "patch"
 
 [sync]
-targets = [{ type = "text", file = "VERSION" }]
+targets = [{ type = "text", file = "VERSION" }, { type = "yaml", file = "packaging/termux/semver-forge.yaml", key = "control.Version" }, { type = "shell", file = "src/semver_forge/__init__.py", key = "__version__" }]
 
+[authorization]
+require_confirmation = false

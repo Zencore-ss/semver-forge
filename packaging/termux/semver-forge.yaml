@@ -4,12 +4,13 @@
 
 control:
   Package: semver-forge
-  Version: 1.6.1
+  Version: 1.8.0
   Architecture: all
   Maintainer: GR00T-User-706
   Depends:
   - python
   - git
+#  - ruamel.yaml
   Section: devel
   Priority: optional
   Homepage: https://github.com/GR00T-User-706/semver-forge
