@@ -1,6 +1,6 @@
 # SemVer Forge
 
-Automatic project version tracking. SemVer Forge provides six project commands:
+Automatic project version tracking. SemVer Forge owns version selection, metadata synchronization, and changelog preparation. Package release orchestration belongs to ProForge.
 
 - `init`: initialize version tracking.
 - `next`: inspect Git history, choose the correct SemVer increment, and update configured version files.
@@ -79,14 +79,16 @@ svf sync --discover
 
 Discovery scans nested project directories for supported metadata files, including YAML manifests with an unambiguous version field. It skips Git internals, virtual environments, dependency trees, and generated build directories. Discovered targets are added to `[sync].targets` in project configuration before synchronization. The merge is deduplicated and idempotent. `--dry-run` previews both the configuration change and file synchronization without writing either. An explicit target version can be supplied with `--version VERSION`.
 
-## Create a local release
+## Package releases
+
+SemVer Forge does not create Git tags or publish package releases. Use ProForge to coordinate version synchronization, changelog boundaries, package building, artifact validation, Git tagging, tag pushing, and GitHub Release publication:
 
 ```sh
-svf release --dry-run
-svf release
+proforge release my-project
+proforge release my-project --yes
 ```
 
-The release command plans the next version from Git history, synchronizes version files and metadata, updates the changelog, creates the release commit, tags it, and verifies the tag points at the release commit. It never runs test or build commands and never publishes; run tests and package builds with your build tooling, and keep publishing outside SemVer Forge. Preview without writing using `--dry-run`, generate notes only with `--notes-only`, pin an exact version with `--override VERSION`, and authorize non-interactively with `--yes`.
+A package release is not complete unless a version-matching package artifact is built and attached to the published GitHub Release.
 
 ## Configuration
 
