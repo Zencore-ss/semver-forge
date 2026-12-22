@@ -1,6 +1,6 @@
 # CLI Reference
 
-SemVer Forge exposes seven project commands.
+SemVer Forge provides version planning, metadata synchronization, changelog maintenance, and configuration commands.
 
 ## Global options
 
@@ -16,7 +16,7 @@ SemVer Forge exposes seven project commands.
 | `next [--yes] [--explain]` | Analyze Git commits since the last processed history boundary. Select the highest qualifying SemVer impact, update the canonical version source plus configured targets, and write the corresponding release notes to the configured changelog. Save the processed commit boundary so the same commits are not counted twice. |
 | `sync [--version VERSION] [--yes] [--discover] [--key KEY]` | Synchronize configured metadata. `--discover` persists newly discovered targets in project configuration before syncing. `--key` adds a custom assignment key to the discovery scan and may be repeated. |
 | `config [get KEY | set KEY VALUE | unset KEY] [--global | --system] [--edit] [--yes]` | View or manage system, user, and project configuration. Project is the default write scope. |
-| `check` | Read-only report of canonical version, synchronization targets, discovered metadata, and configuration scopes. |
+| `changelog [--yes]` | Compare Git history with the changelog and append missing entries under `[Unreleased]`. |\n| `commit` | Create a Conventional Commit from the current changes. |\n| `check` | Read-only report of canonical version, synchronization targets, discovered metadata, and configuration scopes. |
 
 ## Version selection
 
@@ -80,3 +80,4 @@ Reads do not create files. Direct configuration writes are user-authorized by th
 ### check
 
 `check` is read-only. It reports canonical source/version, every configured target and its state, discovered supported metadata, configuration scope files, precedence, effective values, source scopes, unknown keys, and readable errors. It performs no synchronization and makes no changes. Add `--json` for machine-readable output.
+\n## Package releases\n\nSVF does not create local release tags or publish GitHub Releases. ProForge owns the combined package release workflow: it reads the canonical SVF version and changelog, builds and verifies package artifacts through PKGForge, then creates and pushes the matching Git tag and publishes the artifacts with the release notes. Use `proforge release PROJECT`.\n
