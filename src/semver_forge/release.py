@@ -1,15 +1,10 @@
-"""Local release orchestration. Remote publishing is intentionally not implemented by default."""
+"""Version planning and release-boundary discovery for SemVer Forge."""
 
 from pathlib import Path
 
-from . import git
-from .changelog import release_notes, update_changelog
 from .conventional_commits import classify
 from .errors import ReleaseFailure
-from .locking import lock
-from .safety import check_release_state
 from .semver import Version
-from .synchronization import sync
 from .vcs import backend_for
 
 
@@ -90,98 +85,3 @@ def plan(root, cfg, override=None, prerelease=None):
         "next": nextv,
         "rules": rules,
     }
-
-
-def release(
-    root,
-    cfg,
-    override=None,
-    prerelease=None,
-    dry_run=False,
-    notes_only=False,
-    yes=False,
-):
-    check_release_state(root, cfg, allow_dirty=False)
-    lock_path = Path(root) / ".git" / "semver-forge.lock"
-    with lock(lock_path):
-        backend = backend_for(root)
-        p = plan(root, cfg, override, prerelease)
-        version = str(p["next"])
-        prefix = cfg["git"].get("tag_prefix", "v")
-        tag = prefix + version
-        if tag in backend.tags(root):
-            raise ReleaseFailure(f"tag already exists: {tag}; refusing to move or overwrite it")
-        notes = release_notes(p["commits"], p["rules"])
-        result = {
-            "current": str(p["current"]),
-            "next": version,
-            "impact": p["impact"],
-            "previous_tag": p["tag"],
-            "commit_count": len(p["commits"]),
-            "tag": tag,
-            "dry_run": dry_run,
-            "notes": notes,
-        }
-        if notes_only or dry_run:
-            return result
-        if (
-            p["impact"] is None
-            and not override
-            and not prerelease
-            and not cfg["release"].get("release_when_no_changes", False)
-        ):
-            raise ReleaseFailure(
-                "no release-relevant commits; use an explicit bump or configure "
-                "release_when_no_changes"
-            )
-        if cfg["release"].get("require_confirmation", True) and not yes:
-            try:
-                answer = (
-                    input(f"Create local release {tag} and modify project files? [y/N] ")
-                    .strip()
-                    .lower()
-                )
-            except EOFError:
-                answer = ""
-            if answer not in ("y", "yes"):
-                raise ReleaseFailure(
-                    "release cancelled; rerun with --yes to authorize without an interactive prompt"
-                )
-        sync_result = sync(root, cfg, version)
-        notes_file = cfg["release"].get("notes_file")
-        if notes_file:
-            update_changelog(Path(root) / notes_file, version, notes)
-        if cfg["release"].get("commit_version", True):
-            files = [x["file"] for x in sync_result if x["changed"]]
-            if notes_file:
-                files.append(str(Path(root) / notes_file))
-            if files:
-                git.run(
-                    [
-                        "add",
-                        "--",
-                        *[
-                            str(Path(f).relative_to(root)) if Path(f).is_absolute() else f
-                            for f in files
-                        ],
-                    ],
-                    cwd=root,
-                )
-                git.run(["commit", "-m", f"chore(release): {version}"], cwd=root)
-        tag_args = (
-            ["tag", "-a", tag, "-m", f"Release {version}"]
-            if cfg["release"].get("annotated_tag", True)
-            else ["tag", tag]
-        )
-        git.run(tag_args, cwd=root)
-        if backend.tag_commit(root, tag) != backend.head(root):
-            raise ReleaseFailure(f"tag verification failed: {tag} does not point to HEAD")
-        result.update(
-            {
-                "status": "created_locally",
-                "synchronization": sync_result,
-                "published": False,
-                "head": backend.head(root),
-            }
-        )
-        return result
