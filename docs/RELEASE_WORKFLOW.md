@@ -1,21 +1,25 @@
 # Release workflow
 
-SemVer Forge owns version planning, version-file synchronization, changelog generation, and local Git release tags. It does **not** run project tests, build packages, collect artifacts, or publish packages. Those jobs belong to the project's CI pipeline and packaging tool (such as PKGforge).
+SemVer Forge owns canonical version selection, version-file synchronization, and changelog maintenance. It does not create release tags, build packages, or publish GitHub Releases.
 
-1. Commit all intended changes and ensure the tree is clean.
-2. Run `semver-forge doctor`, `status`, `next --explain`, and `release --dry-run`.
-3. Run the project's tests and build independently, using its documented commands or CI workflow.
-4. If you want to prepare the changelog separately, run `semver-forge changelog`, review the new version section, and commit the changelog update. Use `semver-forge changelog --dry-run` to preview without writing. The release command requires a clean working tree.
-5. Run `semver-forge release` or an explicit bump.
-6. Inspect the synchronization report and run `semver-forge verify-release`.
+ProForge owns the combined package release operation:
 
-The boundaries are deliberate:
+1. Read the canonical version and project release configuration from SVF.
+2. Synchronize configured version targets and update the changelog's `[Unreleased]` section.
+3. Read release notes from `[Unreleased]` when a previous versioned release exists. When no previous release exists, use all existing changelog entries.
+4. Build the project's registered package manifests through PKGForge.
+5. Require at least one real package artifact and verify that every manifest's package version matches the canonical SVF version.
+6. Finalize the changelog entry for that version and commit the release metadata.
+7. Create the matching Git tag and push it to the configured `origin` remote.
+8. Create the GitHub Release and attach the built package artifacts.
 
-- **Plan:** calculate the next version from commit history.
-- **Sync:** write the selected version to the configured version-bearing files.
-- **Changelog:** preview release notes from commits.
-- **Release:** update the changelog, optionally commit synchronized files, and create a local Git tag.
-- **Build/package:** handled outside SemVer Forge.
-- **Publish:** handled outside SemVer Forge.
+A failed or missing package build stops the workflow before a release tag is created. A tag alone is not a package release.
 
-If synchronization fails, SemVer Forge rolls back the version targets it already wrote. If a later Git operation fails, inspect `git status`, the configured targets, changelog, and tag list. Existing tags are never replaced.
+Use:
+
+```sh
+proforge release PROJECT
+proforge release PROJECT --yes
+```
+
+The release command requires Git, SVF, PKGForge, the GitHub CLI (`gh`), an authenticated GitHub CLI session, a configured `origin` remote, and a clean working tree before it begins.
