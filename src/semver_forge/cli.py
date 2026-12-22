@@ -25,7 +25,7 @@ from .discovery import discover
 from .errors import ConfigError, ForgeError
 from .metadata_discovery import discover_sync_targets
 from .operation_log import record
-from .release import plan, release, resolve_changelog_path
+from .release import plan, resolve_changelog_path
 from .semver import Version
 from .synchronization import sync
 from .version_sources import read_version
@@ -141,42 +141,6 @@ def parser():
         metavar="VERSION",
         help="use this target version instead of the canonical version",
     )
-    release_cmd = sub.add_parser(
-        "release",
-        help="create a local release: version sync, changelog, release commit, and tag",
-        description=(
-            "Plan the next version from Git history, synchronize version files and "
-            "metadata, update the changelog, create the release commit, and tag it. "
-            "Building and publishing are not performed; orchestrate them separately."
-        ),
-        epilog="Examples: svf release --dry-run; svf release --yes; svf release --override 2.0.0",
-    )
-    release_cmd.add_argument(
-        "--yes",
-        action="store_true",
-        help="authorize the release without prompting",
-    )
-    release_cmd.add_argument(
-        "--override",
-        metavar="VERSION",
-        help="use this exact version instead of the planned one",
-    )
-    release_cmd.add_argument(
-        "--prerelease",
-        metavar="LABEL",
-        help="create a prerelease with this label",
-    )
-    release_cmd.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="plan and report without writing anything",
-    )
-    release_cmd.add_argument(
-        "--notes-only",
-        action="store_true",
-        help="generate release notes without writing anything",
-    )
-
     config_cmd = sub.add_parser(
         "config",
         help="view and manage system, user, and project configuration",
@@ -898,7 +862,7 @@ def main(argv=None):
 
             result = sync_unreleased(notes_path, commits, cfg.get("commits", {}), dry_run=False)
             result["status"] = "updated"
-            record("INFO", "changelog", "updated", missing=result["missing_count"])
+            record("INFO", "changelog", "updated")
             output(result, args.json)
             return 0
 
@@ -1128,18 +1092,6 @@ def main(argv=None):
                 )
             else:
                 output(result, args.json)
-        elif args.cmd == "release":
-            result = release(
-                root,
-                cfg,
-                override=args.override,
-                prerelease=args.prerelease,
-                dry_run=args.dry_run,
-                notes_only=args.notes_only,
-                yes=args.yes,
-            )
-            record("INFO", "release", "completed")
-            output(result, args.json)
         else:
             raise ConfigError(f"command not implemented: {args.cmd}")
         return 0
