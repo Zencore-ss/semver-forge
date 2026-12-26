@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 
 from .config_scopes import config_report, scope_paths
@@ -11,7 +12,19 @@ from .semver import Version
 from .version_sources import read_version, target_identity
 
 
-def inspect_project(root: Path, project_config: Path | None = None) -> dict:
+def inspect_project(root: Path, project_config: Path | None = None, *, debug=False) -> dict:
+    report = _inspect_project(root, debug=debug)
+    if debug:
+        counts = Counter(item["status"] for item in report["synchronization"])
+        if report["errors"] or counts.keys() - {"matching", "drift"}:
+            exit_code = ConfigError.exit_code
+        else:
+            exit_code = 1 if "drift" in counts else 0
+        report["diagnostics"] = {"status_counts": dict(counts), "exit_code": exit_code}
+    return report
+
+
+def _inspect_project(root: Path, *, debug: bool) -> dict:
     root = Path(root).resolve()
     target_errors = {}
     try:
@@ -107,7 +120,7 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             result["errors"].append(str(exc))
 
     configured = cfg.get("sync", {}).get("targets", [])
-    seen = set()
+    seen = {}
     by_file = {}
     pending = []
     for index, target in enumerate([source, *configured], start=-1):
@@ -119,6 +132,8 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             "expected_version": result["canonical"]["version"],
             "actual_version": None,
         }
+        if debug:
+            item["origin"] = "version.source" if index == -1 else f"sync.targets[{index}]"
         if fields.get("type") == "text-pattern":
             item["pattern"] = fields.get("pattern")
         if index in target_errors:
@@ -133,8 +148,12 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             result["synchronization"].append(item)
             continue
         if identity in seen:
+            if debug:
+                seen[identity].setdefault("duplicates", []).append(item["origin"])
             continue
-        seen.add(identity)
+        seen[identity] = item
+        if debug and identity[2] is not None:
+            item["key"] = identity[2]
         path = identity[0]
         by_file.setdefault(path, []).append(target)
         result["synchronization"].append(item)
@@ -149,7 +168,9 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             item["status"] = "missing"
             continue
         try:
-            item["actual_version"] = read_version(root, target)
+            if debug and target["type"] == "text-pattern":
+                item["matches"] = []
+            item["actual_version"] = read_version(root, target, locations=item.get("matches"))
             actual = Version.parse(item["actual_version"])
             status = (
                 "matching"

@@ -65,11 +65,20 @@ def _text_pattern_regex(pattern):
     return re.compile(re.escape(before) + version_pattern + re.escape(after) + boundary)
 
 
-def _text_pattern_matches(path, text, pattern):
+def _text_pattern_matches(path, text, pattern, *, locations=None):
     regex = _text_pattern_regex(pattern)
     matches = list(regex.finditer(text))
     if not matches:
         raise ConfigError(f"{path}: text-pattern did not match {pattern!r}")
+    if locations is not None:
+        line = 1
+        previous = 0
+        for match in matches:
+            start = match.start("version")
+            line += text.count("\n", previous, start)
+            column = start - text.rfind("\n", 0, start)
+            locations.append({"line": line, "column": column, "version": match.group("version")})
+            previous = start
     versions = []
     for match in matches:
         candidate = match.group("version")
@@ -108,14 +117,16 @@ def _yaml_value(data, dotted_key, path):
     return value
 
 
-def read_version(root, source):
+def read_version(root, source, *, locations=None):
     path = _path(root, source["file"])
     kind = source["type"]
     if not path.is_file():
         raise ConfigError(f"version source missing: {path}")
     if kind == "text-pattern":
         text = path.read_bytes().decode("utf-8")
-        _matches, version = _text_pattern_matches(path, text, source.get("pattern"))
+        _matches, version = _text_pattern_matches(
+            path, text, source.get("pattern"), locations=locations
+        )
         return version
     text = path.read_text(encoding="utf-8")
     key = source.get("key")

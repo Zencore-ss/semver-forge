@@ -223,10 +223,13 @@ def parser():
         "check",
         help="read-only project, version, and configuration diagnostics",
         description=(
-            "Show the project name, canonical version, and synchronized files. "
-            "Use --verbose for the full inspection report or --debug for diagnostics."
+            "Inspect the canonical version and synchronization targets without writing. "
+            "Use --verbose for the full report, --json for machine-readable output, "
+            "or --debug for target definitions, match positions and version differences. "
+            "With --debug, exit 0 for a match, 1 for drift or 3 for inspection errors. "
+            "Otherwise a completed report exits 0."
         ),
-        epilog="This command is read-only and never changes project files.",
+        epilog="Examples: svf check --debug, svf --json check --debug",
     )
     config_cmd.add_argument(
         "--verbose",
@@ -556,6 +559,38 @@ def _check_summary(report):
     return "\n".join(lines)
 
 
+def _check_debug(report):
+    canonical = report["canonical"]
+    scope = report["configuration"]["scopes"].get("project", {})
+    lines = [
+        f"Project: {report['project']['name'] or 'unknown'}",
+        f"canonical: {canonical['version'] or 'unavailable'} ({canonical['status']})",
+        f"configuration: {scope.get('file', 'unavailable')}",
+    ]
+    for item in report["synchronization"]:
+        lines.extend(
+            [
+                "",
+                f"{item['origin']}  {item['status']}  "
+                f"[{item['type'] or 'unknown'}] {_target_label(item)}",
+                f"  expected {item['expected_version'] or 'unavailable'}, "
+                f"observed {item['actual_version'] or 'unavailable'}",
+            ]
+        )
+        for match in item.get("matches", []):
+            lines.append(f"  {match['line']}:{match['column']}  {match['version']}")
+        for duplicate in item.get("duplicates", []):
+            lines.append(f"  duplicate {duplicate}")
+        if item.get("error"):
+            lines.append(f"  {item['error']}")
+    shown = {item.get("error") for item in report["synchronization"]}
+    lines.extend(error for error in report["errors"] if error not in shown)
+    diagnostics = report["diagnostics"]
+    counts = ", ".join(f"{n} {status}" for status, n in diagnostics["status_counts"].items())
+    lines.extend(["", f"{counts or 'No targets checked'}  (exit {diagnostics['exit_code']})"])
+    return "\n".join(lines)
+
+
 def _config_text(root, scope):
     path = scope_paths(root)[scope]
     if not path.is_file():
@@ -869,12 +904,14 @@ def main(argv=None):
                 output(_config_text(root, scope))
             return 0
         if args.cmd == "check":
-            report = inspect_project(root)
-            if args.verbose or args.debug or args.json:
+            report = inspect_project(root, debug=args.debug)
+            if args.verbose or args.json:
                 output(report, args.json)
+            elif args.debug:
+                output(_check_debug(report))
             else:
                 output(_check_summary(report))
-            return 0
+            return report["diagnostics"]["exit_code"] if args.debug else 0
         config_path = find_config(root)
         if not config_path:
             raise ConfigError("no .semver-forge.toml found; run svf init")
