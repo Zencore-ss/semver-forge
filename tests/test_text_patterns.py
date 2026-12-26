@@ -54,3 +54,20 @@ def test_preserve_mixed_line_endings_and_literal_backslashes(tmp_path):
     source = {"type": "text-pattern", "file": path.name, "pattern": r"\fBsample {version}\fR"}
     updated = render_version(tmp_path, source, "1.2.0")
     assert updated.encode() == path.read_bytes().replace(b"1.0.0", b"1.2.0")
+
+
+@pytest.mark.parametrize("bad", ["1.0.0-rc..7", "1.0.0+build..7", "1.0.0-rc.1+", "1.0.0+"])
+def test_malformed_identifier_among_valid_matches_aborts_render(tmp_path, bad):
+    path = tmp_path / "sample.1"
+    path.write_text(f"sample 1.0.0-rc.2.\nsample {bad}.\n")
+    source = {"type": "text-pattern", "file": path.name, "pattern": "sample {version}"}
+    with pytest.raises(ConfigError, match="invalid Semantic Versioning"):
+        render_version(tmp_path, source, "2.0.0")
+
+
+def test_multiline_literal_matches_crlf_without_normalizing_the_file(tmp_path):
+    path = tmp_path / "notes.txt"
+    path.write_bytes(b"Version\r\n1.0.0-rc.2.\r\n")
+    source = {"type": "text-pattern", "file": path.name, "pattern": "Version\n{version}"}
+    assert read_version(tmp_path, source) == "1.0.0-rc.2"
+    assert render_version(tmp_path, source, "2.0.0") == "Version\r\n2.0.0.\r\n"

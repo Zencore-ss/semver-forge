@@ -57,12 +57,15 @@ def _text_pattern_regex(pattern):
             "{version} placeholder"
         )
     before, after = pattern.split("{version}")
-    identifiers = r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"
-    version_pattern = rf"(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:-{identifiers})?(?:\+{identifiers})?)"
-    # With no literal suffix, a sentence stop is punctuation, but an incomplete
-    # identifier must not let the regex fall back to a shorter valid version.
+    # Leave malformed identifiers visible to Version.parse even if a second
+    # occurrence is valid. A final period belongs to the surrounding text.
+    version_pattern = r"(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]*)?)(?<!\.)"
     boundary = r"(?!\.*[0-9A-Za-z_+-])" if after in ("", ".") else ""
-    return re.compile(re.escape(before) + version_pattern + re.escape(after) + boundary)
+
+    def literal(part):
+        return r"\r?\n".join(map(re.escape, part.split("\n")))
+
+    return re.compile(literal(before) + version_pattern + literal(after) + boundary)
 
 
 def _text_pattern_matches(path, text, pattern, *, locations=None):
