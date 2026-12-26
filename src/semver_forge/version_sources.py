@@ -85,7 +85,7 @@ def _text_pattern_matches(path, text, pattern):
             f"{path}: text-pattern matched multiple different version values: "
             f"{sorted(set(versions))}"
         )
-    return regex, matches, versions[0]
+    return matches, versions[0]
 
 
 def _yaml_parser():
@@ -113,13 +113,14 @@ def read_version(root, source):
     kind = source["type"]
     if not path.is_file():
         raise ConfigError(f"version source missing: {path}")
+    if kind == "text-pattern":
+        text = path.read_bytes().decode("utf-8")
+        _matches, version = _text_pattern_matches(path, text, source.get("pattern"))
+        return version
     text = path.read_text(encoding="utf-8")
     key = source.get("key")
     if kind == "text":
         return text.strip()
-    if kind == "text-pattern":
-        _regex, _matches, version = _text_pattern_matches(path, text, source.get("pattern"))
-        return version
     if kind in {"json", "toml"}:
         data = json.loads(text) if kind == "json" else tomllib.loads(text)
         dotted_key = key or _DEFAULT_KEYS[kind]
@@ -164,16 +165,22 @@ def read_version(root, source):
 def render_version(root, source, version):
     path = _path(root, source["file"])
     kind = source["type"]
+    if kind == "text-pattern":
+        # Work with the original newlines and only the captured spans. The same
+        # version string can also be literal text on either side of the placeholder.
+        text = path.read_bytes().decode("utf-8")
+        matches, _old = _text_pattern_matches(path, text, source.get("pattern"))
+        parts = []
+        cursor = 0
+        for match in matches:
+            start, end = match.span("version")
+            parts.extend((text[cursor:start], version))
+            cursor = end
+        return "".join(parts) + text[cursor:]
     text = path.read_text(encoding="utf-8")
     key = source.get("key")
     if kind == "text":
         return version + "\n"
-    if kind == "text-pattern":
-        regex, _matches, _old = _text_pattern_matches(path, text, source.get("pattern"))
-        return regex.sub(
-            lambda match: match.group(0).replace(match.group("version"), version, 1),
-            text,
-        )
     if kind == "json":
         data = json.loads(text)
         parts = (key or _DEFAULT_KEYS[kind]).split(".")

@@ -39,3 +39,18 @@ def test_malformed_version_cannot_match_a_shorter_prefix(tmp_path, bad):
     source = {"type": "text-pattern", "file": path.name, "pattern": "sample {version}"}
     with pytest.raises(ConfigError):
         render_version(tmp_path, source, "2.0.0")
+
+
+def test_repeated_literal_does_not_change_instead_of_placeholder(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_bytes(b"From 1.0.0 to 1.0.0.\nFrom 1.0.0 to 1.0.0.\n")
+    source = {"type": "text-pattern", "file": path.name, "pattern": "From 1.0.0 to {version}."}
+    assert render_version(tmp_path, source, "1.2.0") == "From 1.0.0 to 1.2.0.\n" * 2
+
+
+def test_preserve_mixed_line_endings_and_literal_backslashes(tmp_path):
+    path = tmp_path / "sample.1"
+    path.write_bytes(b"original\r\n\\fBsample 1.0.0\\fR\r\ntext\nno newline")
+    source = {"type": "text-pattern", "file": path.name, "pattern": r"\fBsample {version}\fR"}
+    updated = render_version(tmp_path, source, "1.2.0")
+    assert updated.encode() == path.read_bytes().replace(b"1.0.0", b"1.2.0")
