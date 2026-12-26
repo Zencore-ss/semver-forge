@@ -28,7 +28,7 @@ from .operation_log import record
 from .release import plan, release, resolve_changelog_path
 from .semver import Version
 from .synchronization import sync
-from .version_sources import read_version
+from .version_sources import read_version, unique_targets
 
 
 def parser():
@@ -1079,13 +1079,7 @@ def main(argv=None):
                     custom_keys=custom_keys,
                 )
                 configured = cfg.get("sync", {}).get("targets", [])
-                merged = []
-                seen = set()
-                for target in [*configured, *discovered]:
-                    identity = (target["file"], target["type"], target.get("key"))
-                    if identity not in seen:
-                        seen.add(identity)
-                        merged.append(target)
+                merged = list(unique_targets(root, [*configured, *discovered]))
                 sync_cfg = dict(cfg)
                 sync_cfg["sync"] = dict(cfg.get("sync", {}))
                 sync_cfg["sync"]["targets"] = merged

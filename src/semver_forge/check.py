@@ -8,7 +8,7 @@ from .config_scopes import config_report, effective_config, scope_paths
 from .errors import ConfigError
 from .metadata_discovery import discover_sync_targets
 from .semver import Version
-from .version_sources import read_version
+from .version_sources import read_version, target_identity
 
 
 def inspect_project(root: Path, project_config: Path | None = None) -> dict:
@@ -105,33 +105,38 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             result["errors"].append(str(exc))
 
     configured = cfg.get("sync", {}).get("targets", [])
-    targets = [source, *configured]
     seen = set()
     by_file = {}
-    for target in targets:
-        by_file.setdefault(target.get("file"), []).append(target)
-    conflicts = {
-        filename: definitions
-        for filename, definitions in by_file.items()
-        if len({(item.get("type"), item.get("key")) for item in definitions}) > 1
-    }
-    for target in targets:
-        identity = (target.get("file"), target.get("type"), target.get("key"))
+    pending = []
+    for target in [source, *configured]:
+        item = {
+            "file": target["file"],
+            "type": target["type"],
+            "key": target.get("key"),
+        }
+        if target["type"] == "text-pattern":
+            item["pattern"] = target["pattern"]
+        try:
+            identity = target_identity(root, target)
+        except (ConfigError, OSError, ValueError) as exc:
+            item.update(status="invalid", error=str(exc))
+            result["synchronization"].append(item)
+            continue
         if identity in seen:
             continue
         seen.add(identity)
-        item = {
-            "file": target.get("file"),
-            "type": target.get("type"),
-            "key": target.get("key"),
-        }
-        if target.get("file") in conflicts:
-            item.update(status="conflicting", definitions=conflicts[target.get("file")])
-            result["synchronization"].append(item)
+        path = identity[0]
+        by_file.setdefault(path, []).append(target)
+        result["synchronization"].append(item)
+        pending.append((path, target, item))
+
+    for path, target, item in pending:
+        definitions = by_file[path]
+        if len(definitions) > 1 and any(t["type"] != "text-pattern" for t in definitions):
+            item.update(status="conflicting", definitions=definitions)
             continue
-        if not (root / str(target.get("file", ""))).exists():
+        if not path.exists():
             item["status"] = "missing"
-            result["synchronization"].append(item)
             continue
         try:
             actual = Version.parse(read_version(root, target))
@@ -147,17 +152,13 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             item.update(status="unreadable", error=str(exc))
         except (ConfigError, ValueError, TypeError, KeyError) as exc:
             item.update(status="invalid", error=str(exc))
-        result["synchronization"].append(item)
 
     try:
-        discovered = discover_sync_targets(root, source)
-        configured_ids = {
-            (item.get("file"), item.get("type"), item.get("key")) for item in configured
-        }
+        discovered = discover_sync_targets(root, source, cfg.get("sync", {}).get("discovery_keys"))
         file_status = []
         for item in discovered:
-            identity = (item.get("file"), item.get("type"), item.get("key"))
-            file_status.append({**item, "configured": identity in configured_ids})
+            identity = target_identity(root, item)
+            file_status.append({**item, "configured": identity in seen})
         result["discovery"]["files"] = file_status
         result["discovery"]["unconfigured"] = [
             item for item in file_status if not item["configured"]

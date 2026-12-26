@@ -9,6 +9,7 @@ from pathlib import Path
 from .discovery import VERSION_FILES, _candidate
 from .errors import ConfigError
 from .semver import Version
+from .version_sources import read_version, target_identity
 
 # These directories contain generated environments or dependency/build trees,
 # not project-owned metadata. Other directories, including archives, are scanned.
@@ -161,20 +162,15 @@ def discover_sync_targets(root, canonical_source=None, custom_keys=None):
             if custom_keys:
                 candidates.extend(_custom_key_sources(path, relative, custom_keys))
 
-            # One file can match multiple known filename rules. Keep only one
-            # source descriptor; ambiguous YAML documents were already rejected.
-            unique = {(item["type"], item["file"], item.get("key")): item for item in candidates}
-            for key in sorted(unique):
-                source = unique[key]
+            for source in candidates:
+                identity = target_identity(root, source)
+                if identity in seen:
+                    continue
                 try:
-                    from .version_sources import read_version
-
                     Version.parse(read_version(root, source))
                 except (ConfigError, ValueError, TypeError, KeyError):
                     continue
-                identity = (source["file"], source["type"], source.get("key"))
-                if identity not in seen:
-                    seen.add(identity)
-                    found.append(source)
+                seen.add(identity)
+                found.append(source)
 
     return sorted(found, key=lambda item: (item["file"].count("/"), item["file"], item["type"]))
