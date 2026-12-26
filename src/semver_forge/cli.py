@@ -19,6 +19,7 @@ from .config_scopes import (
     config_report,
     config_write,
     effective_config,
+    prepare_config_write,
     scope_paths,
 )
 from .discovery import discover
@@ -1105,9 +1106,12 @@ def main(argv=None):
                 root,
             )
 
+            config_update = None
             if config_changes and config_changes["changed"]:
-                config_write(root, "project", "sync.targets", config_changes["proposed_targets"])
-            result = sync(root, sync_cfg, version, False)
+                config_update = prepare_config_write(
+                    root, "project", "sync.targets", config_changes["proposed_targets"]
+                )
+            result = sync(root, sync_cfg, version, config_update=config_update)
             record("INFO", "sync", "completed")
             if args.discover:
                 output(

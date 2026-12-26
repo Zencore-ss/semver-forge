@@ -127,3 +127,51 @@ def test_discovery_handles_absent_and_empty_arrays(project, settings):
         for line in settings.splitlines()
         if line.strip().startswith("#")
     )
+
+
+@pytest.mark.parametrize("failure", ["bad-version", "missing", "invalid-pattern"])
+def test_discovery_does_not_save_targets_on_validation_failure(project, failure):
+    config = project / ".semver-forge.toml"
+    config.write_text(f"[sync]\ntargets = [{HEADER}, {CLOSING}]\n")
+    extra = []
+    doc = project / "sample.1"
+    if failure == "missing":
+        doc.unlink()
+    elif failure == "bad-version":
+        extra = ["--version", "bogus"]
+    else:
+        doc.write_text("no matching references\n")
+    (project / "version.txt").write_text("1.0.0\n")
+    original = {p: p.read_bytes() for p in project.iterdir() if p.is_file()}
+    assert discover(project, *extra) == 3
+    assert {p: p.read_bytes() for p in project.iterdir() if p.is_file()} == original
+
+
+@pytest.mark.parametrize("failed_file", ["version.txt", ".semver-forge.toml"])
+def test_discovery_rolls_back_file_bytes_and_modes(project, monkeypatch, failed_file):
+    import os
+
+    config = project / ".semver-forge.toml"
+    config.write_bytes(f"[sync]\r\ntargets = [{HEADER}, {CLOSING}]\r\n".encode())
+    (project / "version.txt").write_bytes(b"1.0.0\r\n")
+    (project / "sample.1").chmod(0o754)
+
+    def snapshot():
+        return {p: (p.read_bytes(), p.stat().st_mode) for p in project.iterdir() if p.is_file()}
+
+    replace = os.replace
+    written = []
+
+    def interrupt(source, destination):
+        if destination == project / failed_file:
+            raise OSError("simulated atomic replacement failure")
+        if destination in before:
+            written.append(destination.name)
+        replace(source, destination)
+
+    before = snapshot()
+    monkeypatch.setattr(os, "replace", interrupt)
+    assert discover(project, "--version", "2.0.0") == 2
+    assert "sample.1" in written
+    assert config.name not in written
+    assert snapshot() == before

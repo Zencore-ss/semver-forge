@@ -3,12 +3,13 @@ from __future__ import annotations
 import os
 import tempfile
 
+from .config_scopes import _atomic_write
 from .errors import ConfigError
 from .semver import SemVerError, Version
 from .version_sources import _path, read_version, render_version, unique_targets
 
 
-def sync(root, cfg, version, dry_run=False):
+def sync(root, cfg, version, dry_run=False, *, config_update=None):
     try:
         version = str(Version.parse(str(version)))
     except SemVerError as exc:
@@ -33,6 +34,8 @@ def sync(root, cfg, version, dry_run=False):
             raise ConfigError(f"synchronization target missing: {path}")
         old = read_version(root, source)
         new = render_version(root, source, version)
+        if config_update and path == config_update[0].resolve() and old != version:
+            raise ConfigError(f"cannot rewrite sync targets and version in the same file: {path}")
         changes.append((path, old, new, source))
 
     if dry_run:
@@ -80,8 +83,12 @@ def sync(root, cfg, version, dry_run=False):
         for path, _old, _new, source in changes:
             if read_version(root, source) != version:
                 raise ConfigError(f"post-write verification failed for {path}")
+        # The atomic configuration replacement is the final step. A failure here
+        # must roll back the metadata, just like a failed target verification.
+        if config_update:
+            _atomic_write(*config_update)
     except Exception:
-        for path in reversed(written):
+        for path in reversed(dict.fromkeys(written)):
             fd, temporary_path = tempfile.mkstemp(
                 prefix=".semver-forge-rollback-",
                 dir=path.parent,
@@ -91,6 +98,7 @@ def sync(root, cfg, version, dry_run=False):
                     file_handle.write(originals[path])
                     file_handle.flush()
                     os.fsync(file_handle.fileno())
+                os.chmod(temporary_path, path.stat().st_mode)
                 os.replace(temporary_path, path)
             finally:
                 if os.path.exists(temporary_path):

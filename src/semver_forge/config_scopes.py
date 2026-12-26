@@ -76,6 +76,10 @@ def effective_config(root: Path) -> tuple[dict, dict, list[str]]:
     layers = {}
     for scope in ("system", "global", "project"):
         layers[scope] = _read(paths[scope])
+    return _effective_config(paths, layers)
+
+
+def _effective_config(paths, layers):
     merged = merge(DEFAULTS, layers["system"])
     merged = merge(merged, layers["global"])
     merged = merge(merged, layers["project"])
@@ -98,7 +102,9 @@ def effective_config(root: Path) -> tuple[dict, dict, list[str]]:
     source = merged.get("version", {}).get("source")
     if not _valid_source(source):
         raise ConfigError("effective config [version].source must define a supported type and file")
-    targets = merged.get("sync", {}).get("targets", [])
+    if not isinstance(merged.get("sync"), dict):
+        raise ConfigError("effective config [sync] must be a table")
+    targets = merged["sync"].get("targets", [])
     if not isinstance(targets, list):
         raise ConfigError("effective config [sync].targets must be an array")
     authorization = merged.get("authorization", {})
@@ -355,14 +361,14 @@ def config_get(root: Path, key: str, scope: str | None = None):
     return {"key": key, "value": value, "source": source}
 
 
-def config_write(root: Path, scope: str, key: str, value: str | None, unset=False):
+def prepare_config_write(root: Path, scope: str, key: str, value, unset=False):
+    """Validate the proposed file and its effective settings without writing."""
     paths = scope_paths(root)
     path = paths[scope]
     text = path.read_bytes().decode("utf-8") if path.exists() else ""
     # Parse before and after the edit so malformed files are never overwritten.
     try:
-        if text.strip():
-            tomllib.loads(text)
+        before = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"invalid TOML configuration {path}: {exc}") from exc
     if unset:
@@ -381,17 +387,23 @@ def config_write(root: Path, scope: str, key: str, value: str | None, unset=Fals
         raise ConfigError(f"configuration update would produce invalid TOML: {exc}") from exc
     if not isinstance(after, dict):
         raise ConfigError("configuration root must be a TOML table")
-    existed = path.exists()
-    original = text
-    _atomic_write(path, updated)
-    try:
-        effective_config(root)
-    except Exception:
-        if existed:
-            _atomic_write(path, original)
+    if key == "sync.targets":
+        # Guard against matching assignment-like text inside a multiline string.
+        section = before.setdefault("sync", {})
+        if unset:
+            section.pop("targets", None)
         else:
-            path.unlink(missing_ok=True)
-        raise
+            section["targets"] = parsed_value
+        if before != after:
+            raise ConfigError("configuration edit did not update only sync.targets")
+    layers = {name: after if name == scope else _read(file) for name, file in paths.items()}
+    _effective_config(paths, layers)
+    return path, updated
+
+
+def config_write(root: Path, scope: str, key: str, value, unset=False):
+    path, updated = prepare_config_write(root, scope, key, value, unset)
+    _atomic_write(path, updated)
     return {"scope": scope, "file": str(path), "key": key, "unset": unset}
 
 

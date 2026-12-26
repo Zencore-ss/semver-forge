@@ -92,6 +92,14 @@ class ConfigScopeTests(unittest.TestCase):
         self.assertEqual(result["canonical"]["version"], "1.2.3")
         self.assertEqual(result["synchronization"][1]["status"], "drift")
 
+    def test_invalid_setting_is_rejected_before_any_config_write(self):
+        path = self.root / ".semver-forge.toml"
+        path.write_bytes(b"[version]\r\ninitial = '1.0.0'\r\n")
+        with patch("semver_forge.config_scopes._atomic_write") as write:
+            with self.assertRaises(ConfigError):
+                config_write(self.root, "project", "version.initial", '"bogus"')
+            write.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
