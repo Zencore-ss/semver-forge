@@ -5,7 +5,7 @@ import tempfile
 
 from .errors import ConfigError
 from .semver import SemVerError, Version
-from .version_sources import _path, read_version, render_version
+from .version_sources import _path, read_version, render_version, unique_targets
 
 
 def sync(root, cfg, version, dry_run=False):
@@ -14,24 +14,17 @@ def sync(root, cfg, version, dry_run=False):
     except SemVerError as exc:
         raise ConfigError(f"invalid target version {version!r}: {exc}") from exc
 
-    sources = []
+    targets = [cfg["version"]["source"], *cfg.get("sync", {}).get("targets", [])]
+    sources = list(unique_targets(root, targets))
     seen_sources = {}
-    for source in [cfg["version"]["source"], *cfg.get("sync", {}).get("targets", [])]:
+    for source in sources:
         path = _path(root, source["file"])
-        file_name = str(path)
-        identity = (source["type"], file_name, source.get("key"), source.get("pattern"))
         previous = seen_sources.get(path)
-        if previous is not None:
-            if previous == identity:
-                continue
-            if previous[0] != "text-pattern" or identity[0] != "text-pattern":
-                raise ConfigError(
-                    f"conflicting synchronization definitions for {file_name}: "
-                    f"{previous} and {identity}"
-                )
-        else:
-            seen_sources[path] = identity
-        sources.append(source)
+        if previous and (previous["type"] != "text-pattern" or source["type"] != "text-pattern"):
+            raise ConfigError(
+                f"conflicting synchronization definitions for {path}: {previous} and {source}"
+            )
+        seen_sources[path] = source
 
     changes = []
     for source in sources:

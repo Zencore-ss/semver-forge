@@ -58,6 +58,25 @@ class SyncTests(unittest.TestCase):
 
             self.assertEqual(path.read_text(encoding="utf-8"), "1.0.0\n")
 
+    def test_duplicate_second_pattern_is_processed_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+            doc = root / "sample.1"
+            doc.write_text("header 1.0.0\nfooter 1.1.0.\n", encoding="utf-8")
+            header = {"type": "text-pattern", "file": "sample.1", "pattern": "header {version}"}
+            footer = {**header, "pattern": "footer {version}."}
+            cfg = {
+                "version": {"source": {"type": "text", "file": "VERSION"}},
+                "sync": {"targets": [header, footer, {**footer, "file": "./sample.1"}]},
+            }
+
+            preview = sync(root, cfg, "1.2.3", dry_run=True)
+            self.assertEqual([row["old_version"] for row in preview], ["1.2.3", "1.0.0", "1.1.0"])
+            self.assertEqual(sync(root, cfg, "1.2.3"), preview)
+            self.assertEqual(doc.read_text(encoding="utf-8"), "header 1.2.3\nfooter 1.2.3.\n")
+            self.assertFalse(any(row["changed"] for row in sync(root, cfg, "1.2.3")))
+
     def test_text_pattern_updates_embedded_version_references(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

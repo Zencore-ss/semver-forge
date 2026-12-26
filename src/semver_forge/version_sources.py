@@ -16,6 +16,13 @@ except ModuleNotFoundError:  # Python 3.10
 from .errors import ConfigError
 from .semver import SemVerError, Version
 
+_DEFAULT_KEYS = {
+    "json": "version",
+    "toml": "project.version",
+    "yaml": "version",
+    "shell": "VERSION",
+}
+
 
 def _path(root, file):
     base = Path(root).resolve()
@@ -23,6 +30,24 @@ def _path(root, file):
     if not path.is_relative_to(base):
         raise ConfigError(f"path escapes project root: {file}")
     return path
+
+
+def target_identity(root, target):
+    """Compare the resolved file and the field that the adapter actually reads."""
+    kind = target["type"]
+    key = target.get("key") or _DEFAULT_KEYS.get(kind)
+    pattern = target.get("pattern") if kind == "text-pattern" else None
+    return _path(root, target["file"]), kind, key, pattern
+
+
+def unique_targets(root, targets):
+    """Keep the first spelling and order of each distinct target."""
+    seen = set()
+    for target in targets:
+        identity = target_identity(root, target)
+        if identity not in seen:
+            seen.add(identity)
+            yield target
 
 
 def _text_pattern_regex(pattern):
@@ -95,12 +120,12 @@ def read_version(root, source):
         return version
     if kind in {"json", "toml"}:
         data = json.loads(text) if kind == "json" else tomllib.loads(text)
-        dotted_key = key or ("version" if kind == "json" else "project.version")
+        dotted_key = key or _DEFAULT_KEYS[kind]
         for part in dotted_key.split("."):
             data = data[part]
         return str(data)
     if kind == "shell":
-        variable = key or "VERSION"
+        variable = key or _DEFAULT_KEYS[kind]
         matches = re.findall(
             rf"^\s*{re.escape(variable)}\s*=\s*[\"']?([^\"'\n#]+)",
             text,
@@ -129,7 +154,7 @@ def read_version(root, source):
             data = parser.load(text)
         except Exception as exc:
             raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
-        dotted_key = key or "version"
+        dotted_key = key or _DEFAULT_KEYS[kind]
         return str(_yaml_value(data, dotted_key, path))
     raise ConfigError(f"unsupported version source type: {kind}")
 
@@ -149,14 +174,14 @@ def render_version(root, source, version):
         )
     if kind == "json":
         data = json.loads(text)
-        parts = (key or "version").split(".")
+        parts = (key or _DEFAULT_KEYS[kind]).split(".")
         current = data
         for part in parts[:-1]:
             current = current[part]
         current[parts[-1]] = version
         return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     if kind == "toml":
-        dotted_key = key or "project.version"
+        dotted_key = key or _DEFAULT_KEYS[kind]
         parts = dotted_key.split(".")
         section = ".".join(parts[:-1])
         field = parts[-1]
@@ -184,7 +209,7 @@ def render_version(root, source, version):
         lines[index] = match.group(1) + json.dumps(version) + match.group(3)
         return "".join(lines)
     if kind == "shell":
-        variable = key or "VERSION"
+        variable = key or _DEFAULT_KEYS[kind]
         pattern = (
             rf"^(\s*{re.escape(variable)}\s*=\s*)([\"']?)"
             rf"[^\"'\n#]+([\"']?\s*(?:#.*)?)$"
@@ -227,7 +252,7 @@ def render_version(root, source, version):
             data = parser.load(text)
         except Exception as exc:
             raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
-        dotted_key = key or "version"
+        dotted_key = key or _DEFAULT_KEYS[kind]
         parts = dotted_key.split(".")
         current = data
         for part in parts[:-1]:
