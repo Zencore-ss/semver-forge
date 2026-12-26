@@ -164,3 +164,41 @@ def test_debug_reports_unavailable_canonical_version(project, capsys, problem):
     assert code == 3
     assert report["canonical"]["status"] in text
     assert check(project, capsys, "--json", "check")[0] == 0
+
+
+@pytest.mark.parametrize("file", [".semver-forge.toml", "broken.yaml"])
+def test_debug_keeps_json_report_for_undecodable_inputs(project, capsys, file):
+    config = project / ".semver-forge.toml"
+    config.write_text('[sync]\ntargets = [{ type = "yaml", file = "broken.yaml" }]\n')
+    (project / file).write_bytes(b"version: \xff\n")
+    code, report = check(project, capsys, "--json", "check", "--debug")
+    assert code == 3
+    assert report["errors"]
+    if file == "broken.yaml":
+        assert report["synchronization"][-1]["status"] == "invalid"
+        assert report["discovery"]["errors"]
+    else:
+        assert report["canonical"]["status"] == "configuration_error"
+
+
+def test_debug_reports_unreadable_file_and_keeps_other_targets(project, monkeypatch, capsys):
+    from pathlib import Path
+
+    path = project / "blocked.txt"
+    path.write_text("1.2.3\n")
+    config = project / ".semver-forge.toml"
+    config.write_text(
+        config.read_text().removesuffix("]\n") + '{type="text",file="blocked.txt"}]\n'
+    )
+    read = Path.read_text
+
+    def deny_read(self, *args, **kwargs):
+        if self == path:
+            raise PermissionError("access denied")
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", deny_read)
+    code, report = check(project, capsys, "--json", "check", "--debug")
+    assert code == 3
+    assert report["diagnostics"]["status_counts"] == {"matching": 2, "drift": 1, "unreadable": 1}
+    assert report["synchronization"][-1]["error"] == "access denied"

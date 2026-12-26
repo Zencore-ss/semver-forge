@@ -47,7 +47,10 @@ def _yaml_sources(path: Path, relative: str):
     from ruamel.yaml.error import YAMLError
 
     parser = YAML(typ="safe")
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeError as exc:
+        raise ConfigError(f"{relative}: cannot read YAML as UTF-8: {exc}") from exc
     try:
         data = parser.load(text)
     except YAMLError:

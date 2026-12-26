@@ -64,7 +64,7 @@ def _read(path: Path) -> dict:
         return {}
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"invalid configuration {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ConfigError(f"configuration root must be a TOML table: {path}")
