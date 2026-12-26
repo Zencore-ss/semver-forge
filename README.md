@@ -64,20 +64,16 @@ svf next --dry-run
 svf sync
 ```
 
-This copies the canonical version to configured targets. Preview first with:
+By default, `svf sync` copies the canonical version to configured targets. Use
+`svf check --debug` to inspect those references without writing. To find additional
+supported metadata and synchronize it, run `svf sync --discover`.
 
-```sh
-svf sync --dry-run
-```
-
-To recursively discover supported version metadata in the project and synchronize it too:
-
-```sh
-svf sync --discover --dry-run
-svf sync --discover
-```
-
-Discovery scans nested project directories for supported metadata files, including YAML manifests with an unambiguous version field. It skips Git internals, virtual environments, dependency trees, and generated build directories. Discovered targets are added to `[sync].targets` in project configuration before synchronization. The merge is deduplicated and idempotent. `--dry-run` previews both the configuration change and file synchronization without writing either. An explicit target version can be supplied with `--version VERSION`.
+Discovery scans nested directories, including YAML manifests with a single
+unambiguous version field. It skips Git internals, dependency trees, virtual
+environments and common build directories. It keeps distinct patterns in the
+same file and skips duplicates. It validates the proposed configuration
+before writing and saves new targets after verifying the synchronized files. To supply an explicit version for the canonical
+source and all targets, use `svf sync --version VERSION`.
 
 ## Create a local release
 
@@ -111,9 +107,17 @@ svf check
 svf check --json
 svf check --verbose
 svf check --debug
+svf --json check --debug
 ```
 
-The default check output contains only the project name, version, and synchronized files. Use `--verbose` for the full report or `--debug` for diagnostic tracebacks. It never changes project files or configuration.
+`svf check` lists synchronized files and flags individual problems. Use
+`--verbose` for the full report, including configuration scopes and discovery.
+Use `--debug` to see each key or pattern, where it matched, and the expected
+and observed versions. The check runs locally and leaves project files alone.
+
+A completed check normally exits `0`. With `--debug`, the exit status is `0`
+for matching versions, `1` for drift, or `3` for an inspection error.
+See the [CLI reference](docs/CLI_REFERENCE.md#check) for details.
 
 ## Versioning rules
 

@@ -115,8 +115,8 @@ def parser():
         description=(
             "Copy the canonical version into configured metadata fields. "
             "Configured text-pattern targets can synchronize embedded project-version "
-            "references using a literal {version} placeholder. --discover registers additional "
-            "supported version fields before synchronization."
+            "references using a literal {version} placeholder. --discover saves additional "
+            "supported version fields after verification."
         ),
         epilog="Examples: svf sync; svf sync --discover; svf sync --yes",
     )
@@ -459,7 +459,7 @@ def _format_config_list():
                     "targets",
                     "array of tables",
                     "[]",
-                    "Version targets; each item requires type and file, with optional key.",
+                    "Each target needs type and file. A text-pattern also needs pattern.",
                 ),
                 (
                     "discovery_keys",
@@ -518,7 +518,7 @@ def _format_config_list():
     lines.extend(
         [
             "",
-            "Version source and sync target types: text, json, toml, yaml, shell, "
+            "Version source and sync target types: text, text-pattern, json, toml, yaml, shell, "
             "debian, debian-changelog.",
             "See svf-config(5) for TOML syntax, complete configuration details, and examples.",
         ]

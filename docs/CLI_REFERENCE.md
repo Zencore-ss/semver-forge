@@ -14,9 +14,9 @@ SemVer Forge exposes seven project commands.
 |---|---|
 | `init [--yes]` | Discover the project's canonical version source and synchronization targets, then create `.semver-forge.toml`. Existing configuration is preserved unless replacement is explicitly approved. |
 | `next [--yes] [--explain]` | Analyze Git commits since the last processed history boundary. Select the highest qualifying SemVer impact, update the canonical version source plus configured targets, and write the corresponding release notes to the configured changelog. Save the processed commit boundary so the same commits are not counted twice. |
-| `sync [--version VERSION] [--yes] [--discover] [--key KEY]` | Synchronize configured metadata. `--discover` persists newly discovered targets in project configuration before syncing. `--key` adds a custom assignment key to the discovery scan and may be repeated. |
+| `sync [--version VERSION] [--yes] [--discover] [--key KEY]` | Synchronize configured metadata. `--discover` saves newly discovered targets after synchronization succeeds. `--key` adds a custom assignment key to the discovery scan and may be repeated. |
 | `config [get KEY | set KEY VALUE | unset KEY] [--global | --system] [--edit] [--yes]` | View or manage system, user, and project configuration. Project is the default write scope. |
-| `check` | Read-only report of canonical version, synchronization targets, discovered metadata, and configuration scopes. |
+| `check [--verbose] [--debug] [--json]` | Inspect synchronization locally. Use `--debug` for individual match locations and a status code that reflects the results. |
 
 ## Version selection
 
@@ -47,7 +47,9 @@ After a successful run, the current Git commit is saved as the new baseline. Thi
 
 Synchronization is independent of commit classification. It copies the selected version to the canonical source and configured targets. Without `--yes`, `sync` displays the target version and any discovered configuration targets and asks for authorization before writing. `--yes` authorizes the operation without prompting.
 
-Use `sync --discover` to scan nested project directories for supported version metadata, including YAML manifests with one unambiguous version field. The scan skips Git internals, virtual environments, dependency trees, and generated build directories. Discovered targets are deduplicated and persisted to project `[sync].targets` before synchronization. The interactive authorization occurs after discovery and before either configuration or metadata is written. Custom keys can be configured with `[sync].discovery_keys = ["SME_VERSION"]` or supplied directly with `--key SME_VERSION`. A custom key is searched as a literal assignment in readable UTF-8 text files; an unambiguous SemVer value becomes a shell-style target. Multiple valid assignments for the same key in one file are treated as ambiguous and ignored.
+Use `sync --discover` to scan nested project directories for supported version metadata, including YAML manifests with one unambiguous version field. The scan skips Git internals, virtual environments, dependency trees, and generated build directories. SVF combines discovered targets with configured targets in order, keeping the first occurrence of each distinct definition. The interactive authorization occurs after discovery and before either configuration or metadata is written. Custom keys can be configured with `[sync].discovery_keys = ["SME_VERSION"]` or supplied directly with `--key SME_VERSION`. A custom key is searched as a literal assignment in readable UTF-8 text files; an unambiguous SemVer value becomes a shell-style target. Multiple valid assignments for the same key in one file are treated as ambiguous and ignored.
+
+Before writing, SVF validates the proposed TOML, the merged configuration, the selected version and every target. It verifies the updated files before it saves changes to `[sync].targets`. Each replacement is atomic. If a replacement or verification fails, SVF attempts to restore the files already written. A repeat run with the same inputs leaves the files unchanged.
 
 YAML synchronization uses a round-trip parser and updates only the configured dotted key while preserving comments and unrelated fields.
 
@@ -79,4 +81,34 @@ Reads do not create files. Direct configuration writes are user-authorized by th
 
 ### check
 
-`check` is read-only. It reports canonical source/version, every configured target and its state, discovered supported metadata, configuration scope files, precedence, effective values, source scopes, unknown keys, and readable errors. It performs no synchronization and makes no changes. Add `--json` for machine-readable output.
+`svf check` reads local files and configuration. It works outside a Git repository.
+The summary lists files whose references match and identifies each problem by
+file and key or pattern. Checking does not synchronize files or save discoveries.
+
+| Command | Information |
+|---|---|
+| `svf check --verbose` | Full report with configuration scopes, effective settings, targets and discovery results. |
+| `svf check --debug` | Target indices, keys or patterns, expected and observed versions, errors, duplicate definitions and match locations. |
+| `svf --json check` | Full report as one JSON object. Each distinct entry in `synchronization` has `status`, `expected_version` and `actual_version`. Unavailable values are `null`. |
+| `svf --json check --debug` | Adds each entry's `origin`, any `duplicates`, embedded `matches`, and the report's `diagnostics.status_counts` and `diagnostics.exit_code`. |
+
+The canonical source is the first entry. `sync.targets[0]` is the first additional
+target. Embedded match positions use one-based line and column numbers at the
+start of the captured version. Two patterns in the same file can have different
+statuses. A difference in build metadata counts as drift.
+
+A completed report exits `0` unless `--debug` is present. The following exit
+codes apply to both text and JSON debug reports.
+
+| Exit | Meaning |
+|---|---|
+| `0` | The canonical version and all configured targets match. |
+| `1` | At least one target has a different valid version (`drift`). |
+| `3` | Inspection encountered a configuration, source, target or discovery error. This takes precedence over drift. |
+
+A missing file reports `missing`. Unreadable files report `unreadable`. Invalid
+versions, unmatched patterns and malformed targets report `invalid`. Incompatible
+definitions report `conflicting`. If the canonical source is unavailable,
+readable valid targets report `canonical_unavailable`. Unconfigured discoveries
+are informational. Adding `--verbose` to `--debug` shows the complete report
+with the same debug exit codes.

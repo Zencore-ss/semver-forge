@@ -32,7 +32,11 @@ Emit machine-readable JSON.
 Show expanded operation reports, including discovery results, synchronization details, and configuration scope information where supported.
 .TP
 .B --debug
-Enable expanded diagnostic output and print Python tracebacks for caught operation errors. Debug mode includes verbose information.
+Print diagnostics and tracebacks for caught operation errors. With
+.B check
+this selects per-target diagnostics and result-based exit codes. Add
+.B --verbose
+to include the full inspection report.
 .TP
 .B --version
 Print the installed Semantic Version Forge version.
@@ -62,9 +66,9 @@ Write the canonical version to every configured synchronization target. Writes r
 .B --yes
 authorizes the proposed writes without prompting.
 .B --discover
-recursively searches for supported version metadata, adds newly discovered targets to the project
+recursively searches for supported version metadata and adds new targets to the project
 .I [sync].targets
-configuration, and synchronizes them. The operation is idempotent: existing targets are not duplicated.
+configuration after synchronizing and verifying the files. Distinct text patterns in one file are preserved. Repeating discovery with the same inputs leaves the configuration unchanged.
 .B --key KEY
 adds a custom assignment key to the discovery search. The option may be repeated. Keys supplied with
 .B --key
@@ -95,7 +99,13 @@ and
 plan and report without writing anything.
 .TP
 .B check [--verbose] [--debug]
-Print the project name, canonical version, and synchronized file paths. The command is read-only. Verbose mode includes canonical-source validation, target values and statuses, discovered metadata, and configuration diagnostics.
+Inspect local version references without writing. The summary lists synchronized files and identifies problems by target. Use
+.B --verbose
+for configuration scopes, target values and discovery results.
+.B --debug
+shows each target's configuration index, key or pattern, expected and observed versions, duplicate definitions, errors and one-based match positions. Combine with
+.B --json
+for machine-readable results. See EXIT STATUS.
 .TP
 .B config [OPTIONS] [get KEY | set KEY TOML_VALUE | unset KEY]
 Inspect and manage Semantic Version Forge configuration.
@@ -196,6 +206,7 @@ svf init --yes
 svf check
 svf check --verbose
 svf check --debug
+svf --json check --debug
 svf next --explain
 svf next --yes --explain
 svf sync --discover
@@ -224,7 +235,15 @@ System configuration; in Termux use $PREFIX/etc/svfconfig.
 .I VERSION
 Default canonical version file for projects without an existing recognized authority.
 .SH EXIT STATUS
-Zero indicates success. A nonzero status indicates invalid configuration, unavailable project data, failed synchronization, or another operation error.
+A completed
+.B check
+report exits 0 by default, including when it reports drift.
+.B check --debug
+exits 0 for a match, 1 for version drift and 3 for an inspection error. Errors take precedence over drift. These codes also apply with
+.BR --json .
+Unconfigured discoveries are informational.
+.PP
+For other commands, zero indicates success and a nonzero status indicates an operation error.
 .SH REQUIREMENTS
 Python 3.10 or later. Git is required for commit-history-based version selection.
 .SH SEE ALSO

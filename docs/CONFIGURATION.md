@@ -113,7 +113,8 @@ targets = [
 ```
 
 Each target requires `type` and `file`. The optional `key` selects a value
-inside a structured format when needed.
+inside a structured format when needed. A `text-pattern` target requires a
+literal `pattern` containing exactly one `{version}` placeholder.
 
 ### Comments and whitespace
 
@@ -244,6 +245,27 @@ Types listed in `ignored_types` do not produce an impact.
 |---|---|---|---|
 | `targets` | array of inline tables | `[]` | Additional version fields to synchronize. Each item requires `type` and `file`; `key` is optional when the adapter has a default. |
 | `discovery_keys` | array of strings | `[]` | Custom assignment keys searched during `svf sync --discover`. Each key is searched as text in readable UTF-8 files; an unambiguous SemVer assignment becomes a shell-style synchronization target. |
+
+Two references in the same file can use different patterns.
+
+```toml
+[sync]
+targets = [
+  { type = "text-pattern", file = "sample.1", pattern = '"sample {version}"' },
+  { type = "text-pattern", file = "sample.1", pattern = "As of sample {version}." },
+]
+```
+
+`svf check --debug` shows each pattern separately. The pattern
+`sample {version}` extracts `1.2.3-rc.1+build.5` from `sample 1.2.3-rc.1+build.5.`
+and preserves the final period. Use explicit surrounding text to distinguish references with different
+versions. Every occurrence of one pattern must agree.
+
+SVF compares the resolved file, adapter type, effective key and applicable
+pattern. The first occurrence wins for duplicate definitions. Only distinct
+`text-pattern` definitions may share a file. Discovery accepts single-line and
+multiline arrays, retains comments when appending entries and saves changes
+only after the updated files pass verification.
 
 Custom discovery is useful for project-specific variables that are not represented by
 the built-in metadata filename rules. For example:

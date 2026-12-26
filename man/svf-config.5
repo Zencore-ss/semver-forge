@@ -251,6 +251,7 @@ and
 .B key
 is optional when the adapter supplies a default. Supported types are
 .BR text ,
+.BR text-pattern ,
 .BR json ,
 .BR toml ,
 .BR yaml ,
@@ -262,9 +263,15 @@ The canonical version source is synchronized as well as these additional targets
 .PP
 A
 .B text-pattern
- target uses a literal text template with exactly one
+target uses a literal text template with exactly one
 .B {version}
 placeholder. SVF replaces only the placeholder. Every match in the file must contain the same valid Semantic Versioning value; missing, invalid, or mixed matches are rejected. This target type is intended for embedded references such as man-page headers, README release lines, documented archive names, and shell or source-code assignments that are not represented by a structured metadata adapter.
+.PP
+Distinct patterns may share one file. SVF compares resolved paths, adapter types, effective keys and applicable patterns to identify duplicates. A sentence stop after a prerelease or build identifier remains outside the version.
+.B svf check --debug
+shows where each version matched.
+.B svf sync --discover
+preserves single-line and multiline target arrays and saves new entries after verification.
 .PP
 For example:
 .nf
