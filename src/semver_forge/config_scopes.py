@@ -18,6 +18,35 @@ except ModuleNotFoundError:  # Python 3.10
 
 from .config import DEFAULTS, find_config, merge
 from .errors import ConfigError
+from .version_sources import unique_targets
+
+_SUPPORTED_TYPES = {
+    "text",
+    "text-pattern",
+    "json",
+    "toml",
+    "shell",
+    "debian",
+    "debian-changelog",
+    "yaml",
+}
+
+
+def _valid_source(source):
+    return (
+        isinstance(source, dict)
+        and isinstance(source.get("type"), str)
+        and source["type"] in _SUPPORTED_TYPES
+        and isinstance(source.get("file"), str)
+        and bool(source["file"])
+        and ("key" not in source or isinstance(source["key"], str))
+        and (
+            source["type"] != "text-pattern"
+            or (
+                isinstance(source.get("pattern"), str) and source["pattern"].count("{version}") == 1
+            )
+        )
+    )
 
 
 def scope_paths(root: Path) -> dict[str, Path]:
@@ -67,30 +96,7 @@ def effective_config(root: Path) -> tuple[dict, dict, list[str]]:
     except (SemVerError, KeyError, TypeError) as exc:
         raise ConfigError(f"effective config [version].initial is invalid: {exc}") from exc
     source = merged.get("version", {}).get("source")
-    supported_types = {
-        "text",
-        "text-pattern",
-        "json",
-        "toml",
-        "shell",
-        "debian",
-        "debian-changelog",
-        "yaml",
-    }
-    if (
-        not isinstance(source, dict)
-        or source.get("type") not in supported_types
-        or not isinstance(source.get("file"), str)
-        or not source.get("file")
-        or ("key" in source and not isinstance(source["key"], str))
-        or (
-            source.get("type") == "text-pattern"
-            and (
-                not isinstance(source.get("pattern"), str)
-                or source["pattern"].count("{version}") != 1
-            )
-        )
-    ):
+    if not _valid_source(source):
         raise ConfigError("effective config [version].source must define a supported type and file")
     targets = merged.get("sync", {}).get("targets", [])
     if not isinstance(targets, list):
@@ -108,20 +114,7 @@ def effective_config(root: Path) -> tuple[dict, dict, list[str]]:
             "effective config [sync].discovery_keys must be an array of non-empty strings"
         )
     for index, target in enumerate(targets):
-        if (
-            not isinstance(target, dict)
-            or target.get("type") not in supported_types
-            or not isinstance(target.get("file"), str)
-            or not target.get("file")
-            or ("key" in target and not isinstance(target["key"], str))
-            or (
-                target.get("type") == "text-pattern"
-                and (
-                    not isinstance(target.get("pattern"), str)
-                    or target["pattern"].count("{version}") != 1
-                )
-            )
-        ):
+        if not _valid_source(target):
             raise ConfigError(f"effective config [sync].targets[{index}] is invalid")
     return merged, paths, unknown
 
@@ -155,6 +148,74 @@ def _render_toml_value(value) -> str:
     raise ConfigError(f"unsupported TOML value type: {type(value).__name__}")
 
 
+# Only use spans from a document already validated by the TOML parser.
+_ARRAY_SPACE = re.compile(r"(?:[ \t\r\n]|#[^\n]*)*")
+_ARRAY_BREAK = re.compile(r"[,\]#\n]")
+
+
+def _array_items(text):
+    """Locate a complete array and its items, including any trailing commas."""
+    start = _ARRAY_SPACE.match(text, 1).end()
+    items = []
+    while start < len(text) and text[start] != "]":
+        # A comma, bracket or hash inside a string/table cannot end a complete value.
+        for token in _ARRAY_BREAK.finditer(text, start):
+            literal = text[start : token.start()].rstrip()
+            try:
+                value = tomllib.loads("v = " + literal)["v"]
+            except tomllib.TOMLDecodeError:
+                continue
+            end = start + len(literal)
+            separator = _ARRAY_SPACE.match(text, end).end()
+            if separator >= len(text) or text[separator] not in ",]":
+                continue
+            comma = text[separator] == ","
+            items.append((start, end, separator, comma, value))
+            start = _ARRAY_SPACE.match(text, separator + int(comma)).end()
+            break
+        else:
+            raise ConfigError("could not locate the end of a TOML array item")
+    if start >= len(text):
+        raise ConfigError("could not locate the end of a TOML array")
+    return start + 1, items
+
+
+def _render_array(text, items, values):
+    """Retain comments and original literals when extending a configured array."""
+    additions = values[len(items) :]
+    parts = ["["]
+    cursor = 1
+    for index, (start, end, separator, comma, old) in enumerate(items):
+        parts.append(text[cursor:start])
+        if index < len(values):
+            parts.append(
+                text[start:end]
+                if type(values[index]) is type(old) and values[index] == old
+                else _render_toml_value(values[index])
+            )
+            if comma or additions:
+                parts.append(text[end:separator] + "," if comma else ",")
+        elif comma:
+            parts.append(text[end:separator])
+        cursor = separator + 1 if comma else end
+
+    tail = text[cursor:-1]
+    if additions:
+        if "\n" in text:
+            newline = "\r\n" if "\r\n" in text else "\n"
+            indent = text[: items[0][0]].split("\n")[-1] if items else "  "
+            if indent.strip():
+                indent = "  "
+            closing = tail.split("\n")[-1]
+            parts.append(tail[: len(tail) - len(closing)] if "\n" in tail else tail + newline)
+            parts.extend(indent + _render_toml_value(item) + "," + newline for item in additions)
+            tail = closing if "\n" in tail else ""
+        else:
+            parts.append(" " if items else "")
+            parts.append(", ".join(_render_toml_value(item) for item in additions))
+    return "".join(parts) + tail + "]"
+
+
 def _set_text(text: str, dotted_key: str, value) -> str:
     parts = dotted_key.split(".")
     if not parts or any(not re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in parts):
@@ -180,6 +241,12 @@ def _set_text(text: str, dotted_key: str, value) -> str:
         raise ConfigError(f"configuration key appears more than once: {dotted_key}")
     if matches:
         index, prefix, comment = matches[0]
+        start = sum(map(len, lines[:index])) + len(prefix)
+        if text.startswith("[", start):
+            length, items = _array_items(text[start:])
+            if isinstance(value, list):
+                rendered = _render_array(text[start : start + length], items, value)
+            return text[:start] + rendered + text[start + length :]
         newline = "\r\n" if lines[index].endswith("\r\n") else "\n"
         lines[index] = prefix + rendered + comment + newline
         return "".join(lines)
@@ -203,7 +270,10 @@ def _set_text(text: str, dotted_key: str, value) -> str:
             (i for i in range(start, len(lines)) if header.match(lines[i].rstrip("\r\n"))),
             len(lines),
         )
-        lines.insert(end, f"{field} = {rendered}\n")
+        newline = "\r\n" if "\r\n" in text else "\n"
+        if end and not lines[end - 1].endswith("\n"):
+            lines[end - 1] += newline
+        lines.insert(end, f"{field} = {rendered}{newline}")
         return "".join(lines)
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n"
@@ -219,7 +289,7 @@ def _unset_text(text: str, dotted_key: str) -> str:
         raise ConfigError(f"invalid configuration key: {dotted_key}")
     table, field = ".".join(parts[:-1]), parts[-1]
     header = re.compile(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$")
-    assignment = re.compile(r"^\s*" + re.escape(field) + r"\s*=")
+    assignment = re.compile(r"^\s*" + re.escape(field) + r"\s*=\s*")
     lines = text.splitlines(keepends=True)
     current = ""
     matches = []
@@ -233,7 +303,14 @@ def _unset_text(text: str, dotted_key: str) -> str:
         raise ConfigError(f"configuration key appears more than once: {dotted_key}")
     if not matches:
         raise ConfigError(f"configuration key not found: {dotted_key}")
-    del lines[matches[0]]
+    index = matches[0]
+    start = assignment.match(lines[index]).end()
+    if lines[index].startswith("[", start):
+        tail = "".join(lines[index:])[start:]
+        length, _ = _array_items(tail)
+        del lines[index : index + tail[:length].count("\n") + 1]
+    else:
+        del lines[index]
     return "".join(lines)
 
 
@@ -281,7 +358,7 @@ def config_get(root: Path, key: str, scope: str | None = None):
 def config_write(root: Path, scope: str, key: str, value: str | None, unset=False):
     paths = scope_paths(root)
     path = paths[scope]
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    text = path.read_bytes().decode("utf-8") if path.exists() else ""
     # Parse before and after the edit so malformed files are never overwritten.
     try:
         if text.strip():
@@ -292,6 +369,11 @@ def config_write(root: Path, scope: str, key: str, value: str | None, unset=Fals
         updated = _unset_text(text, key)
     else:
         parsed_value = _toml_value(value) if isinstance(value, str) else value
+        if key == "sync.targets" and isinstance(parsed_value, list):
+            for index, target in enumerate(parsed_value):
+                if not _valid_source(target):
+                    raise ConfigError(f"effective config [sync].targets[{index}] is invalid")
+            parsed_value = list(unique_targets(root, parsed_value))
         updated = _set_text(text, key, parsed_value)
     try:
         after = tomllib.loads(updated)

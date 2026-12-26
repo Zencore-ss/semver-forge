@@ -59,3 +59,71 @@ def test_default_field_and_path_aliases_match_discovery(project):
     assert inspect_project(project)["discovery"]["unconfigured"] == []
     assert discover(project) == 0
     assert config.read_text() == initial
+
+
+@pytest.mark.parametrize("trailing", ["", ","])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_multiline_discovery_preserves_comments_and_adds_new_target(project, trailing, newline):
+    config = project / ".semver-forge.toml"
+    first = HEADER.replace("sample {version}", "sample [#] {version}")
+    doc = project / "sample.1"
+    doc.write_text(doc.read_text().replace("sample 1.2.3", "sample [#] 1.2.3"))
+    before = (
+        '# original\n[project]\nname = "Demo"\n[sync]  # local\n'
+        "targets  = [ # ignored ]\n"
+        f"  {first}, # header\n"
+        f"  {CLOSING}{trailing} # footer ]\n"
+        "  # keep me\n"
+        '] # end ]\ndiscovery_keys = []\n\n[git]\ntag_prefix = "release-"'
+    )
+    config.write_bytes(before.replace("\n", newline).encode())
+    (project / "version.txt").write_text("1.0.0\n")
+    assert discover(project) == 0
+    expected = before.replace(f"{CLOSING}{trailing} #", f"{CLOSING}, #").replace(
+        "] # end", '  { type = "text", file = "version.txt" },\n] # end'
+    )
+    assert config.read_bytes() == expected.replace("\n", newline).encode()
+    assert (project / "version.txt").read_text() == "1.2.3\n"
+    assert len(config_get(project, "sync.targets")["value"]) == 3
+    assert discover(project) == 0
+    assert config.read_bytes() == expected.replace("\n", newline).encode()
+
+
+def test_manual_multiline_config_set_and_unset(project):
+    from semver_forge.config_scopes import config_write
+
+    config = project / ".semver-forge.toml"
+    config.write_text(
+        f"[sync]\ntargets = [\n  {HEADER},\n  {CLOSING},\n]\n[git]\ntag_prefix = 'v'\n"
+    )
+    config_write(project, "project", "sync.targets", f"[{CLOSING}, {CLOSING}]")
+    assert config_get(project, "sync.targets")["value"] == [
+        {"type": "text-pattern", "file": "sample.1", "pattern": "as of sample {version}."}
+    ]
+    config_write(project, "project", "sync.targets", None, unset=True)
+    assert config.read_text() == "[sync]\n[git]\ntag_prefix = 'v'\n"
+
+
+def test_discovery_does_not_rewrite_multiline_config_if_nothing_new(project):
+    config = project / ".semver-forge.toml"
+    config.write_text(f"[sync]\ntargets = [\n  {HEADER},\n  {CLOSING},\n]\n")
+    before = config.stat().st_mtime_ns
+    assert discover(project) == 0
+    assert config.stat().st_mtime_ns == before
+    assert (project / "sample.1").read_text().endswith("as of sample 1.2.3.\n")
+
+
+@pytest.mark.parametrize(
+    "settings", ["[sync]", "[sync]\ntargets = [\n  # add here\n]", "[sync]\ntargets = [] # keep"]
+)
+def test_discovery_handles_absent_and_empty_arrays(project, settings):
+    config = project / ".semver-forge.toml"
+    config.write_text(settings)
+    (project / "version.txt").write_text("0.1.0\n")
+    assert discover(project) == 0
+    assert config_get(project, "sync.targets")["value"] == [{"type": "text", "file": "version.txt"}]
+    assert all(
+        line.strip() in config.read_text()
+        for line in settings.splitlines()
+        if line.strip().startswith("#")
+    )
