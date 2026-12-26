@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .config_scopes import config_report, effective_config, scope_paths
+from .config_scopes import config_report, scope_paths
 from .errors import ConfigError
 from .metadata_discovery import discover_sync_targets
 from .semver import Version
@@ -13,8 +13,10 @@ from .version_sources import read_version, target_identity
 
 def inspect_project(root: Path, project_config: Path | None = None) -> dict:
     root = Path(root).resolve()
+    target_errors = {}
     try:
-        cfg, _paths, unknown = effective_config(root)
+        configuration = config_report(root, target_errors=target_errors)
+        cfg = configuration["effective"]
     except ConfigError as exc:
         try:
             paths = scope_paths(root)
@@ -85,7 +87,7 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
         },
         "synchronization": [],
         "discovery": {"files": [], "unconfigured": [], "errors": []},
-        "configuration": config_report(root),
+        "configuration": configuration,
         "errors": [],
     }
     current = None
@@ -108,14 +110,22 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
     seen = set()
     by_file = {}
     pending = []
-    for target in [source, *configured]:
+    for index, target in enumerate([source, *configured], start=-1):
+        fields = target if isinstance(target, dict) else {}
         item = {
-            "file": target["file"],
-            "type": target["type"],
-            "key": target.get("key"),
+            "file": fields.get("file"),
+            "type": fields.get("type"),
+            "key": fields.get("key"),
+            "expected_version": result["canonical"]["version"],
+            "actual_version": None,
         }
-        if target["type"] == "text-pattern":
-            item["pattern"] = target["pattern"]
+        if fields.get("type") == "text-pattern":
+            item["pattern"] = fields.get("pattern")
+        if index in target_errors:
+            item.update(status="invalid", error=target_errors[index])
+            result["synchronization"].append(item)
+            result["errors"].append(target_errors[index])
+            continue
         try:
             identity = target_identity(root, target)
         except (ConfigError, OSError, ValueError) as exc:
@@ -139,7 +149,8 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
             item["status"] = "missing"
             continue
         try:
-            actual = Version.parse(read_version(root, target))
+            item["actual_version"] = read_version(root, target)
+            actual = Version.parse(item["actual_version"])
             status = (
                 "matching"
                 if current and actual == current
@@ -147,7 +158,7 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
                 if current
                 else "canonical_unavailable"
             )
-            item.update(actual_version=str(actual), status=status)
+            item["status"] = status
         except OSError as exc:
             item.update(status="unreadable", error=str(exc))
         except (ConfigError, ValueError, TypeError, KeyError) as exc:
@@ -166,5 +177,4 @@ def inspect_project(root: Path, project_config: Path | None = None) -> dict:
     except (ConfigError, OSError) as exc:
         result["discovery"]["errors"].append(str(exc))
         result["errors"].append(str(exc))
-    result["configuration"]["unknown_keys"] = unknown
     return result

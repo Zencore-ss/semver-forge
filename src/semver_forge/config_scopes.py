@@ -79,7 +79,7 @@ def effective_config(root: Path) -> tuple[dict, dict, list[str]]:
     return _effective_config(paths, layers)
 
 
-def _effective_config(paths, layers):
+def _effective_config(paths, layers, *, target_errors=None):
     merged = merge(DEFAULTS, layers["system"])
     merged = merge(merged, layers["global"])
     merged = merge(merged, layers["project"])
@@ -121,7 +121,19 @@ def _effective_config(paths, layers):
         )
     for index, target in enumerate(targets):
         if not _valid_source(target):
-            raise ConfigError(f"effective config [sync].targets[{index}] is invalid")
+            message = f"effective config [sync].targets[{index}] is invalid"
+            if (
+                isinstance(target, dict)
+                and target.get("type") == "text-pattern"
+                and (
+                    not isinstance(target.get("pattern"), str)
+                    or target["pattern"].count("{version}") != 1
+                )
+            ):
+                message += ": pattern must contain exactly one {version} placeholder"
+            if target_errors is None:
+                raise ConfigError(message)
+            target_errors[index] = message
     return merged, paths, unknown
 
 
@@ -456,7 +468,7 @@ def _source_map(value, layers, prefix=""):
     return sources
 
 
-def config_report(root: Path, scope: str | None = None):
+def config_report(root: Path, scope: str | None = None, *, target_errors=None):
     if scope is not None:
         path = scope_paths(root)[scope]
         return {
@@ -465,7 +477,7 @@ def config_report(root: Path, scope: str | None = None):
             "exists": path.is_file(),
             "values": _read(path),
         }
-    merged, paths, unknown = effective_config(root)
+    paths = scope_paths(root)
     layers = {}
     for scope, path in paths.items():
         layers[scope] = {
@@ -473,10 +485,12 @@ def config_report(root: Path, scope: str | None = None):
             "exists": path.is_file(),
             "values": _read(path),
         }
+    values = {scope: layer["values"] for scope, layer in layers.items()}
+    merged, _, unknown = _effective_config(paths, values, target_errors=target_errors)
     return {
         "precedence": ["system", "global", "project"],
         "scopes": layers,
         "effective": merged,
-        "sources": _source_map(merged, {scope: layers[scope]["values"] for scope in layers}),
+        "sources": _source_map(merged, values),
         "unknown_keys": unknown,
     }

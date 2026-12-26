@@ -523,16 +523,36 @@ def _format_config_list():
     return "\n".join(lines)
 
 
+def _target_label(item):
+    label = str(item.get("file") or "(no file)")
+    if item.get("pattern"):
+        label += f" pattern={item['pattern']!r}"
+    elif item.get("key"):
+        label += f" key={item['key']}"
+    return label
+
+
 def _check_summary(report):
-    project = report.get("project", {}).get("name") or "unknown"
-    version = report.get("canonical", {}).get("version") or "unavailable"
-    files = []
-    for item in report.get("synchronization", []):
-        filename = item.get("file")
-        if filename and filename not in files:
-            files.append(filename)
-    lines = [f"Project: {project}", f"Version: {version}", "", "Synchronized files"]
-    lines.extend(files)
+    project = report["project"]["name"] or "unknown"
+    version = report["canonical"]["version"] or "unavailable"
+    targets = report["synchronization"]
+    issues = [item for item in targets if item["status"] != "matching"]
+    affected = {str(item["file"]) for item in issues}
+    files = dict.fromkeys(item["file"] for item in targets if str(item["file"]) not in affected)
+    lines = [f"Project: {project}", f"Version: {version}"]
+    if files:
+        lines.extend(["", "Synchronized files", *files])
+    if issues:
+        lines.extend(["", "Synchronization issues"])
+        for item in issues:
+            line = f"{_target_label(item)}  {item['status']}"
+            if item["status"] == "drift":
+                line += f" (expected {version}, observed {item['actual_version']})"
+            elif item.get("error"):
+                line += f" ({item['error']})"
+            lines.append(line)
+    if not targets:
+        lines.extend(report["errors"])
     return "\n".join(lines)
 
 
