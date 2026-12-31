@@ -76,7 +76,7 @@ To recursively discover supported version metadata in the project and synchroniz
 svf sync --discover
 ```
 
-Discovery scans nested project directories for supported metadata files, including `pkgforge.json` with a valid `PROJECT.VERSION` and YAML manifests with an unambiguous version field. It skips Git internals, virtual environments, dependency trees, and generated build directories. Discovered targets are added to `[sync].targets` in project configuration before synchronization. The merge is deduplicated and idempotent. An explicit target version can be supplied with `--version VERSION`.
+Discovery scans nested project directories for supported metadata files, including `pkgforge.toml` and legacy `pkgforge.json` with a valid `PROJECT.VERSION` and YAML manifests with an unambiguous version field. It skips Git internals, virtual environments, dependency trees, and generated build directories. Discovered targets are added to `[sync].targets` in project configuration before synchronization. The merge is deduplicated and idempotent. An explicit target version can be supplied with `--version VERSION`.
 
 ## Create a local release
 

@@ -43,6 +43,25 @@ class RecursiveMetadataDiscoveryTests(unittest.TestCase):
                 },
             )
 
+    def test_pkgforge_toml_discovery_uses_only_project_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "pkgforge.toml"
+            path.write_text('[PROJECT]\nVERSION = "1.2.3" # keep\n', encoding="utf-8")
+            target = {"type": "toml", "file": "pkgforge.toml", "key": "PROJECT.VERSION"}
+            self.assertEqual(discover_sync_targets(root, custom_keys=["VERSION"]), [target])
+            self.assertEqual(discover_sync_targets(root, target), [])
+            self.assertIn('VERSION = "1.2.4" # keep', render_version(root, target, "1.2.4"))
+
+    def test_skips_unusable_pkgforge_toml(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for text in ("[", '[OTHER]\nVERSION = "1.2.3"', '[PROJECT]\nVERSION = "bad"',
+                         'PROJECT.VERSION = "1.2.3"'):
+                with self.subTest(text=text):
+                    (root / "pkgforge.toml").write_text(text, encoding="utf-8")
+                    self.assertEqual(discover_sync_targets(root, custom_keys=["VERSION"]), [])
+
     def test_skips_invalid_pkgforge_manifests(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

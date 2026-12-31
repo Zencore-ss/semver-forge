@@ -26,7 +26,11 @@ PRUNED_DIRECTORIES = {
     "target",
 }
 
-SYNC_VERSION_FILES = (*VERSION_FILES, ("pkgforge.json", "json", "PROJECT.VERSION"))
+SYNC_VERSION_FILES = (
+    *VERSION_FILES,
+    ("pkgforge.toml", "toml", "PROJECT.VERSION"),
+    ("pkgforge.json", "json", "PROJECT.VERSION"),
+)
 
 YAML_VERSION_KEYS = (
     "control.Version",
@@ -160,7 +164,8 @@ def discover_sync_targets(root, canonical_source=None, custom_keys=None):
             if path.suffix.lower() in {".yaml", ".yml"}:
                 candidates.extend(_yaml_sources(path, relative))
 
-            if custom_keys:
+            # A TOML VERSION assignment must not also become a shell target.
+            if custom_keys and filename != "pkgforge.toml":
                 candidates.extend(_custom_key_sources(path, relative, custom_keys))
 
             # One file can match multiple known filename rules. Keep only one
@@ -171,7 +176,13 @@ def discover_sync_targets(root, canonical_source=None, custom_keys=None):
                 try:
                     from .version_sources import read_version
 
-                    Version.parse(read_version(root, source))
+                    value = read_version(root, source)
+                    Version.parse(value)
+                    if filename == "pkgforge.toml":
+                        # Skip inline tables and dotted assignments the writer cannot edit.
+                        from .version_sources import render_version
+
+                        render_version(root, source, value)
                 except (ConfigError, ValueError, TypeError, KeyError):
                     continue
                 identity = (source["file"], source["type"], source.get("key"))

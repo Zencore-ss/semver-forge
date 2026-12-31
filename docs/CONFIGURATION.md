@@ -245,7 +245,7 @@ Types listed in `ignored_types` do not produce an impact.
 | `targets` | array of inline tables | `[]` | Additional version fields to synchronize. Each item requires `type` and `file`; `key` is optional when the adapter has a default. |
 | `discovery_keys` | array of strings | `[]` | Custom assignment keys searched during `svf sync --discover`. Each key is searched as text in readable UTF-8 files; an unambiguous SemVer assignment becomes a shell-style synchronization target. |
 
-`svf sync --discover` automatically registers each `pkgforge.json` with a valid SemVer string at `PROJECT.VERSION` as a JSON target. No custom key is needed. Missing or invalid versions are skipped.
+`svf sync --discover` registers `pkgforge.toml` as a TOML target when `[PROJECT]` contains a direct `VERSION = "1.2.3"` assignment with a valid SemVer string. Legacy `pkgforge.json` uses the same `PROJECT.VERSION` path as a JSON target. When migrating, replace the old entry in `[sync].targets` because discovery only adds targets. No custom key is needed. Missing or invalid versions are skipped.
 
 Custom discovery is useful for project-specific variables that are not represented by
 the built-in metadata filename rules. For example:
