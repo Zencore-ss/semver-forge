@@ -2,7 +2,7 @@ SCHEMA_VERSION = 1
 
 [PROJECT]
 NAME = "semver-forge"
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 DESCRIPTION = "Automatic semantic version tracking and metadata synchronization."
 LICENSE = "MIT"
 MAINTAINER = "Johnathon Brock Mattson-McCarty:GR00T-User-706"

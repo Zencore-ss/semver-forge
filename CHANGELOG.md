@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.9.0]
+
+### Features
+
+- discover PKGForge TOML manifests alongside legacy JSON (cb4a12fa)
+- discover PROJECT.VERSION in PKGForge manifests recursively (975199fb)
+
+### Maintenance
+
+- migrate the SVF packaging manifest and target to TOML (ba159b68)
+- keep targets compatible with the single-line config writer (f81bc976)
+- track the PKGForge manifest and synchronize PROJECT.VERSION (1cd3c5ac)
+- automated version manager version bump (01969273)
+
+
 ## [1.8.0]
 
 ### Features
