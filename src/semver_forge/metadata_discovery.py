@@ -26,6 +26,8 @@ PRUNED_DIRECTORIES = {
     "target",
 }
 
+SYNC_VERSION_FILES = (*VERSION_FILES, ("pkgforge.json", "json", "PROJECT.VERSION"))
+
 YAML_VERSION_KEYS = (
     "control.Version",
     "version",
@@ -138,7 +140,7 @@ def discover_sync_targets(root, canonical_source=None, custom_keys=None):
                 continue
 
             candidates = []
-            for known_name, kind, key in VERSION_FILES:
+            for known_name, kind, key in SYNC_VERSION_FILES:
                 if known_name == "debian/changelog":
                     matches_name = filename == "changelog" and current_path.name == "debian"
                 elif known_name == "debian/control":

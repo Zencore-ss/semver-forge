@@ -65,6 +65,7 @@ authorizes the proposed writes without prompting.
 recursively searches for supported version metadata, adds newly discovered targets to the project
 .I [sync].targets
 configuration, and synchronizes them. The operation is idempotent: existing targets are not duplicated.
+Discovery automatically registers pkgforge.json files with a valid SemVer string at PROJECT.VERSION as JSON targets.
 .B --key KEY
 adds a custom assignment key to the discovery search. The option may be repeated. Keys supplied with
 .B --key

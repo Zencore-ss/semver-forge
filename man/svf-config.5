@@ -275,6 +275,7 @@ targets = [
   { type = "text-pattern", file = "docs/example.md", pattern = "grab-{version}.tar.gz" },
 ]
 .fi
+Discovery automatically registers pkgforge.json files with a valid SemVer string at PROJECT.VERSION as JSON targets.
 .TP
 .B discovery_keys
 Array of strings. Default: empty array. These are additional assignment keys searched by

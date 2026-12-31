@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -41,6 +42,14 @@ class RecursiveMetadataDiscoveryTests(unittest.TestCase):
                     ("frontend/package.json", "json", "version"),
                 },
             )
+
+    def test_skips_invalid_pkgforge_manifests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for text in ('{', '{"VERSION":"1.2.3"}', '{"PROJECT":{"VERSION":"bad"}}'):
+                with self.subTest(text=text):
+                    (root / "pkgforge.json").write_text(text, encoding="utf-8")
+                    self.assertEqual(discover_sync_targets(root), [])
 
     def test_yaml_update_preserves_comments_and_unrelated_fields(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -160,6 +169,9 @@ class RecursiveMetadataDiscoveryTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            pkg = root / "packaging" / "pkgforge.json"
+            pkg.write_text('{"PROJECT":{"VERSION":"1.2.2","NAME":"demo"}}', encoding="utf-8")
+
             with patch("builtins.input", return_value="n"):
                 cancelled = main(["--project", str(root), "--json", "sync", "--discover"])
 
@@ -176,6 +188,13 @@ class RecursiveMetadataDiscoveryTests(unittest.TestCase):
                 run_status = main(["--project", str(root), "--json", "sync", "--discover", "--yes"])
 
             self.assertEqual(run_status, 0)
+            self.assertEqual(
+                json.loads(pkg.read_text(encoding="utf-8")),
+                {"PROJECT": {"VERSION": "1.2.3", "NAME": "demo"}},
+            )
+            config = (root / ".semver-forge.toml").read_text(encoding="utf-8")
+            self.assertIn("packaging/pkgforge.json", config)
+            self.assertIn("PROJECT.VERSION", config)
             self.assertEqual(configured.read_text(encoding="utf-8"), "1.2.3\n")
             self.assertIn("Version: 1.2.3", manifest.read_text(encoding="utf-8"))
             self.assertEqual(

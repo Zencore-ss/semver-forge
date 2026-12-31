@@ -127,7 +127,7 @@ def parser():
     sync_cmd.add_argument(
         "--discover",
         action="store_true",
-        help="recursively discover supported version metadata before synchronizing",
+        help="recursively discover version metadata, including pkgforge.json (PROJECT.VERSION)",
     )
     sync_cmd.add_argument(
         "--key",
