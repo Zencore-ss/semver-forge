@@ -1,0 +1,49 @@
+SCHEMA_VERSION = 1
+
+[PROJECT]
+NAME = "semver-forge"
+VERSION = "1.8.0"
+DESCRIPTION = "Automatic semantic version tracking and metadata synchronization."
+LICENSE = "MIT"
+MAINTAINER = "Johnathon Brock Mattson-McCarty:GR00T-User-706"
+HOMEPAGE = "https://github.com/Zencore-ss/semver-forge"
+
+[BUILD]
+LANGUAGE = "python"
+SYSTEM = "setuptools"
+ENTRY_POINT = "svf"
+
+[DEPENDENCIES]
+BUILD = [
+    "setuptools>=68",
+    "wheel",
+]
+RUNTIME = [
+    "tomli>=2.0; python_version < '3.11'",
+    "ruamel.yaml>=0.18",
+]
+OPTIONAL = [
+    "build>=1.2",
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.6",
+    "mypy>=1.10",
+]
+
+[TARGETS.DEBIAN]
+ENABLED = true
+
+[TARGETS.ARCH]
+ENABLED = true
+
+[TARGETS.APPIMAGE]
+ENABLED = true
+
+[TARGETS.RPM]
+ENABLED = true
+RELEASE = "1"
+
+[PACKAGING]
+GENERATE_ONLY = true
+VALIDATE_ARTIFACTS = true
+OUTPUT_DIRECTORY = "dist"
