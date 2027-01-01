@@ -38,7 +38,9 @@ Enable expanded diagnostic output and print Python tracebacks for caught operati
 Print the installed Semantic Version Forge version.
 .SH COMMANDS
 .TP
-.B init [--yes]
+.B init [--yes] [--plan]
+With --plan, return proposed relative paths and contents without writing project files, staging, committing or pushing. Combine with --json for a machine-readable files mapping.
+.PP
 Inspect project metadata and create
 .I .semver-forge.toml
 with the canonical version source and synchronization targets. Existing recognized version values are preserved. If recognized sources disagree, initialization stops and reports the conflict. If no usable version source exists, initialization creates a root

@@ -35,6 +35,10 @@ svf init
 
 Initialization inspects existing project metadata, chooses a canonical version source, detects compatible synchronization targets, and writes `.semver-forge.toml`. Existing version values are preserved. Conflicting version sources must be resolved before initialization.
 
+Use `svf init --plan --json` to inspect the proposed configuration and any new
+version file as a `files` mapping of relative paths to contents. Planning skips
+project writes, staging, commits and pushes, including when a config already exists.
+
 ## Calculate and apply the next version
 
 ```sh

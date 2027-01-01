@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -31,6 +32,21 @@ class InitTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(legacy.is_file())
             self.assertFalse((project / ".semver-forge.toml").exists())
+
+    def test_plan_leaves_git_and_existing_files_untouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            subprocess.run(["git", "init", "-q", directory], check=True)
+            path = project / ".semver-forge.toml"
+            path.write_text("# existing")
+            result = self.run_cli(project, "init", "--plan", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            files = json.loads(result.stdout)["files"]
+            self.assertIn("[project]", files[path.name])
+            self.assertEqual(files["VERSION"], "0.1.0\n")
+            self.assertFalse((project / "VERSION").exists())
+            self.assertEqual(path.read_text(), "# existing")
+            self.assertFalse((project / ".git/index").exists())
 
     def test_init_works_without_git(self):
         with tempfile.TemporaryDirectory() as directory:

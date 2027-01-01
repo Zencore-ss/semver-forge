@@ -62,6 +62,11 @@ def parser():
         help="authorize replacing existing configuration",
     )
 
+    init_cmd.add_argument(
+        "--plan", action="store_true",
+        help="show proposed file contents without writing, staging, committing or pushing",
+    )
+
     next_cmd = sub.add_parser(
         "next",
         help="inspect Git history, choose the next version, and update configured version files",
@@ -625,6 +630,12 @@ def main(argv=None):
                         f"{version_path}"
                     )
                 generated[version_path] = result["version"]["initial"] + "\n"
+            if args.plan:
+                output(
+                    {"files": {str(k.relative_to(root)): v for k, v in generated.items()}},
+                    args.json,
+                )
+                return 0
             if not args.yes:
                 for target in generated:
                     action = "Replace" if target.exists() else "Create"
