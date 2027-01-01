@@ -123,6 +123,25 @@ class CLIOutputModeTests(unittest.TestCase):
             self.assertEqual((self.project / "VERSION").read_text().strip(), "2.3.4")
             self.assertFalse((self.project / "CHANGELOG.md").exists())
 
+    def test_approved_next_saves_baseline_without_git_table(self):
+        self.init_git()
+        subprocess.run(
+            ["git", "commit", "--allow-empty", "-qm", "feat: track lights"],
+            cwd=self.project, check=True,
+        )
+        result = subprocess.run(
+            [sys.executable, "-m", "semver_forge", "next", "--project", str(self.project)],
+            cwd=ROOT, env=ENV, input="yes\n", text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("authorized: True", result.stdout)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.project, text=True)
+        self.assertIn(head.strip(), (self.project / ".semver-forge.toml").read_text())
+        again = self.run_cli("next", "--yes", "--project", str(self.project))
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("commit_count: 0", again.stdout)
+        self.assertEqual((self.project / "VERSION").read_text().strip(), "2.4.0")
+
     def test_sync_output_is_unchanged_by_verbose_and_debug(self):
         self.init_git()
         normal = self.run_cli("sync", "--yes", "--project", str(self.project))
@@ -137,7 +156,11 @@ class CLIOutputModeTests(unittest.TestCase):
     def test_next_output_is_unchanged_by_verbose_and_debug(self):
         self.init_git()
         normal = self.run_cli("next", "--yes", "--project", str(self.project))
+        # Compare the modes against the same unprocessed history.
+        config = self.project / ".semver-forge.toml"
+        config.write_text(self.config, encoding="utf-8")
         verbose = self.run_cli("next", "--yes", "--verbose", "--project", str(self.project))
+        config.write_text(self.config, encoding="utf-8")
         debug = self.run_cli("next", "--yes", "--debug", "--project", str(self.project))
         for result in (normal, verbose, debug):
             self.assertEqual(result.returncode, 0, result.stderr)

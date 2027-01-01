@@ -58,7 +58,8 @@ The command updates configured version files when a version change is warranted.
 
 With confirmation enabled, review the version, impact, commit count, file changes,
 changelog entries and Git baseline before authorizing writes. Answer `n` to cancel.
-A run without a bump records only the processed Git boundary. Use `--yes` to skip
+SVF records the processed commit in `git.baseline`, adding the Git table if needed.
+A run without a bump records only that boundary. Use `--yes` to skip
 the prompt. Interactive `init`, `sync`, `changelog` and `release` also preview their
 changes before confirmation.
 

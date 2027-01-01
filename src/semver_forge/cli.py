@@ -1039,32 +1039,7 @@ def main(argv=None):
 
             # Remember the processed Git boundary so the same commits are not
             # counted again on the next invocation.
-            config_text = config_path.read_text(encoding="utf-8")
-            baseline_line = f'baseline = "{head}"'
-            if re.search(r"(?m)^baseline\s*=", config_text):
-                config_text = re.sub(
-                    r"(?m)^baseline\s*=.*$",
-                    lambda _match: baseline_line,
-                    config_text,
-                    count=1,
-                )
-            else:
-                config_text = re.sub(
-                    r"(?m)^(tag_prefix\s*=.*)$",
-                    lambda match: match.group(1) + chr(10) + baseline_line,
-                    config_text,
-                    count=1,
-                )
-            fd, temp_path = tempfile.mkstemp(prefix=".semver-forge-", dir=root)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
-                    stream.write(config_text)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temp_path, config_path)
-            finally:
-                if os.path.exists(temp_path):
-                    os.unlink(temp_path)
+            config_write(root, "project", "git.baseline", json.dumps(head))
 
             data = {
                 "current": str(current),
