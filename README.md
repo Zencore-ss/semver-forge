@@ -52,11 +52,11 @@ SemVer Forge inspects commits since the last processed Git boundary and applies 
 
 The command updates configured version files when a version change is warranted. It records the processed Git commit in `.semver-forge.toml`, so running `next` again does not count the same commits twice.
 
-Preview without writing:
-
-```sh
-svf next --dry-run
-```
+With confirmation enabled, review the version, impact, commit count, file changes,
+changelog entries and Git baseline before authorizing writes. Answer `n` to cancel.
+A run without a bump records only the processed Git boundary. Use `--yes` to skip
+the prompt. Interactive `init`, `sync`, `changelog` and `release` also preview their
+changes before confirmation.
 
 ## Synchronize metadata
 
@@ -64,11 +64,7 @@ svf next --dry-run
 svf sync
 ```
 
-This copies the canonical version to configured targets. Preview first with:
-
-```sh
-svf sync --dry-run
-```
+This copies the canonical version to configured targets. Review the proposed file changes at the prompt and answer `n` to cancel.
 
 To recursively discover supported version metadata in the project and synchronize it too:
 

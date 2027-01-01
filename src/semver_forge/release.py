@@ -9,7 +9,7 @@ from .errors import ReleaseFailure
 from .locking import lock
 from .safety import check_release_state
 from .semver import Version
-from .synchronization import sync
+from .synchronization import preview_sync, sync
 from .vcs import backend_for
 
 
@@ -135,6 +135,14 @@ def release(
                 "release_when_no_changes"
             )
         if cfg["release"].get("require_confirmation", True) and not yes:
+            print(f"Release  {p['current']} → {version}")
+            preview_sync(root, cfg, version)
+            if cfg["release"].get("notes_file"):
+                print(f"Changelog  {cfg['release']['notes_file']}")
+                print(notes.rstrip())
+            if cfg["release"].get("commit_version", True):
+                print(f"Commit  chore(release): {version}")
+            print(f"Local tag  {tag}", flush=True)
             try:
                 answer = (
                     input(f"Create local release {tag} and modify project files? [y/N] ")

@@ -50,7 +50,7 @@ If configuration already exists, initialization asks before replacing it. Use
 to authorize replacement without the prompt.
 .TP
 .B next [--yes] [--explain]
-Inspect Git commits since the last processed commit boundary and select the highest configured semantic-version impact. Breaking changes select MAJOR, features select MINOR, and fixes/performance changes select PATCH by default. The selected version is written to the canonical source and configured synchronization targets when a bump is warranted. The processed Git boundary is saved so the same commits are not counted again. Writes require authorization by default.
+Inspect Git commits since the last processed commit boundary and select the highest configured semantic-version impact. Breaking changes select MAJOR, features select MINOR, and fixes/performance changes select PATCH by default. The selected version is written to the canonical source and configured synchronization targets when a bump is warranted. The processed Git boundary is saved so the same commits are not counted again. Before confirmation, review the impact, commit count, changed files, changelog entries and Git baseline. Declining leaves those files unchanged.
 .IP
 .B --yes
 authorizes the proposed writes without prompting.

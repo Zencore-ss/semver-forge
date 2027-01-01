@@ -27,7 +27,7 @@ from .metadata_discovery import discover_sync_targets
 from .operation_log import record
 from .release import plan, release, resolve_changelog_path
 from .semver import Version
-from .synchronization import sync
+from .synchronization import preview_sync, sync
 from .version_sources import read_version
 
 
@@ -253,17 +253,19 @@ def _authorize_write(args, description, root=None):
     root = root or Path(args.project or ".").expanduser().resolve()
     if not _authorization_required(root):
         return
-    print(description)
+    if description:
+        print(description, flush=True)
     try:
         answer = input("Authorize these writes? [y/N] ").strip().lower()
     except EOFError:
         answer = ""
     if answer not in ("y", "yes"):
         raise ConfigError("operation cancelled")
+    args.confirmed = True
 
 
 def _writes_authorized(args, root):
-    return bool(args.yes or not _authorization_required(root))
+    return bool(args.yes or getattr(args, "confirmed", False) or not _authorization_required(root))
 
 
 def _format_output(data, indent=0):
@@ -584,17 +586,6 @@ def main(argv=None):
                     "conflicting existing version sources; resolve them before initialization: "
                     + details
                 )
-            if path.exists() and not args.yes:
-                try:
-                    answer = (
-                        input(f"Overwrite existing configuration {path}? [y/N] ").strip().lower()
-                    )
-                except EOFError:
-                    answer = ""
-                if answer not in ("y", "yes"):
-                    raise ConfigError(
-                        f"initialization cancelled; existing configuration preserved: {path}"
-                    )
             config_text = __import__(
                 "semver_forge.discovery", fromlist=["render_config"]
             ).render_config(result)
@@ -634,11 +625,26 @@ def main(argv=None):
                         f"{version_path}"
                     )
                 generated[version_path] = result["version"]["initial"] + "\n"
-            _authorize_write(
-                args,
-                "SVF will create/update: " + ", ".join(str(target) for target in generated),
-                root,
-            )
+            if not args.yes:
+                for target in generated:
+                    action = "Replace" if target.exists() else "Create"
+                    print(f"{action}  {target}")
+                print(f"Version source  {version_path} ({result['version']['initial']})")
+                if git.available(root):
+                    print("Stage and commit generated files, then push if a remote exists.")
+            if path.exists() and not args.yes:
+                try:
+                    answer = (
+                        input(f"Overwrite existing configuration {path}? [y/N] ").strip().lower()
+                    )
+                except EOFError:
+                    answer = ""
+                if answer not in ("y", "yes"):
+                    raise ConfigError(
+                        f"initialization cancelled; existing configuration preserved: {path}"
+                    )
+            else:
+                _authorize_write(args, "Initialize version tracking?", root)
             written = []
             try:
                 for target, contents in generated.items():
@@ -880,6 +886,7 @@ def main(argv=None):
                 return 0
 
             if _authorization_required(root) and not args.yes:
+                print(preview["notes"].rstrip(), flush=True)
                 try:
                     answer = (
                         input(
@@ -980,6 +987,7 @@ def main(argv=None):
             return 0
 
         if args.cmd == "next":
+            head = git.head(root)
             proposed = plan(root, cfg)
             next_version = proposed["next"]
             changed = next_version.compare(current) > 0
@@ -989,19 +997,19 @@ def main(argv=None):
             changelog_path = resolve_changelog_path(root, notes_file)
             notes = release_notes(proposed["commits"], proposed["rules"]) if changed else []
 
-            if changed:
-                print(f"SVF will update the project version from {current} to {next_version}.")
-                print(f"SVF will update configured version targets and {changelog_path}.")
-            else:
-                print(
-                    f"SVF will record the current Git history boundary in {config_path}; "
-                    f"the version remains {current}."
-                )
-            _authorize_write(
-                args,
-                "SVF will update the version, metadata, changelog, and Git boundary.",
-                root,
-            )
+            if not _writes_authorized(args, root):
+                outcome = f"→ {next_version}" if changed else "(unchanged)"
+                print(f"Version  {current} {outcome}")
+                print(f"Impact   {proposed['impact'] or 'none'}")
+                print(f"Commits  {len(proposed['commits'])}")
+                if changed:
+                    preview_sync(root, cfg, str(next_version))
+                    print(f"Changelog  {changelog_path.relative_to(root)}")
+                    print(notes.rstrip())
+                print(f"Git baseline  {config_path.name} → {head[:12]}")
+            _authorize_write(args, "", root)
+            if git.head(root) != head:
+                raise ConfigError("Git HEAD changed during confirmation. Run next again.")
 
             if changed:
                 sync_result = sync(root, cfg, str(next_version), dry_run=False)
@@ -1020,7 +1028,6 @@ def main(argv=None):
 
             # Remember the processed Git boundary so the same commits are not
             # counted again on the next invocation.
-            head = git.head(root)
             config_text = config_path.read_text(encoding="utf-8")
             baseline_line = f'baseline = "{head}"'
             if re.search(r"(?m)^baseline\s*=", config_text):
@@ -1097,7 +1104,8 @@ def main(argv=None):
                     "changed": merged != configured,
                 }
 
-            print(f"SVF will synchronize metadata to version {version}.")
+            if not _writes_authorized(args, root):
+                preview_sync(root, sync_cfg, version)
             if config_changes and config_changes["changed"]:
                 print(
                     "SVF will update discovered synchronization targets in the project "
@@ -1107,8 +1115,7 @@ def main(argv=None):
                     print(f"  {target}")
             _authorize_write(
                 args,
-                "SVF will synchronize metadata and update discovered synchronization targets "
-                "in project configuration.",
+                "",
                 root,
             )
 

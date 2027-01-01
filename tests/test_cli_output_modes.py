@@ -98,6 +98,31 @@ class CLIOutputModeTests(unittest.TestCase):
         subprocess.run(["git", "add", "."], cwd=self.project, check=True)
         subprocess.run(["git", "commit", "-qm", "chore: baseline"], cwd=self.project, check=True)
 
+    def test_next_preview_before_declining(self):
+        self.init_git()
+        for bump in (False, True):
+            if bump:
+                subprocess.run(["git", "commit", "--allow-empty", "-qm", "feat: add lights"],
+                               cwd=self.project, check=True)
+            result = subprocess.run(
+                [sys.executable, "-m", "semver_forge", "next", "--project", str(self.project)],
+                cwd=ROOT, env=ENV, input="n\n", text=True, capture_output=True, timeout=10,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            preview, prompt, _ = result.stdout.partition("Authorize these writes?")
+            self.assertTrue(prompt, result.stderr)
+            self.assertIn("Git baseline", preview)
+            if bump:
+                for text in ("2.3.4 → 2.4.0", "minor", "VERSION", "pyproject.toml",
+                             "CHANGELOG.md", "add lights"):
+                    self.assertIn(text, preview)
+            else:
+                self.assertIn("unchanged", preview)
+                self.assertNotIn("CHANGELOG", preview)
+            self.assertEqual((self.project / ".semver-forge.toml").read_text(), self.config)
+            self.assertEqual((self.project / "VERSION").read_text().strip(), "2.3.4")
+            self.assertFalse((self.project / "CHANGELOG.md").exists())
+
     def test_sync_output_is_unchanged_by_verbose_and_debug(self):
         self.init_git()
         normal = self.run_cli("sync", "--yes", "--project", str(self.project))

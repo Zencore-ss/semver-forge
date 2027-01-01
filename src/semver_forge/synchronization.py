@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from pathlib import Path
 
 from .errors import ConfigError
 from .semver import SemVerError, Version
@@ -113,3 +114,14 @@ def sync(root, cfg, version, dry_run=False):
         }
         for path, old, _new, _source in changes
     ]
+
+
+def preview_sync(root, cfg, version):
+    changes = sync(root, cfg, version, dry_run=True)
+    print("Version files")
+    for item in changes:
+        if item["changed"]:
+            path = Path(item["file"]).relative_to(root)
+            print(f"  {path}  {item['old_version']} → {item['new_version']}")
+    if not any(item["changed"] for item in changes):
+        print(f"  Already synchronized at {version}")
