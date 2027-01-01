@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.10.0]
+
+### Features
+
+- expose proposed SVF files for review before Git operations (ea682be3)
+
+### Fixes
+
+- save the reviewed Git baseline even without a git table (9eea263f)
+- preview version files, changelog and Git actions before authorization (baf07915)
+
+
 ## [1.9.0]
 
 ### Features
